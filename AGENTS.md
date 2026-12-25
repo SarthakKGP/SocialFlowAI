@@ -1,0 +1,13 @@
+# Engineering rules
+
+- Obtain explicit project-owner approval before starting Phase 1. Phase 0 authorizes local setup and read-only Instagram Graph API diagnostics.
+- Use only Meta's official API and Unified Login documentation for Instagram. Check the documented API version, token type, asset grant, access level, and permissions before implementing each endpoint.
+- Respect the zero-spend requirement. Use local or available free-tier services, stop when quota is exhausted, and keep billing disabled. Keep provider configuration server-side.
+- Keep credentials in ignored local environment files or an authorized secret store. Never output secrets, credential-bearing URLs, raw provider errors, webhook bodies, or customer data to logs. Use synthetic credentials and examples in tests. Verify staged paths and inspect staged content for secrets before committing.
+- Limit initial live tests to authorized dedicated test accounts. Obtain explicit approval for live write tests. Use mocks for automated tests and record live evidence independently.
+- Before accepting webhooks, verify the subscription challenge and validate Meta's request signature against raw bytes using the app secret and a constant-time comparison. Reject invalid signatures, unknown accounts, and oversized requests before processing.
+- Persist accepted events before acknowledging. Deduplicate webhook deliveries using a database uniqueness constraint on account, event type, and provider event ID or stable event key. Queue side effects with durable uniqueness and reconcile ambiguous provider responses before retrying.
+- Evaluate current Meta messaging policy at dispatch time for automation and manual replies. Enforce eligible entry points, private reply limits, messaging windows, and rate limits. Prohibit unsolicited and bulk outreach. Use bounded backoff for retryable errors and stop on revoked or invalid credentials.
+- Require affirmative, purpose-specific consent before storing lead details. Enforce tenant and account isolation, role-based access, retention, deletion, and data minimization. Redact customer identifiers and message text from telemetry. Keep LLM input minimal and treat model output as untrusted.
+- Install server-side per-conversation pause, human takeover, and a global automation kill switch before enabling outbound automation. Recheck controls immediately before dispatch, including for queued work. Record who changed a control and when.
+- Maintain the specification, architecture, traceability, progress, and engineering log as phases advance. Record test commands and outcomes. Keep credentials, test account details, and customer records out of documentation.

@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+node_modules/
+.pytest_cache/
+.coverage
+*.pem
+*.key
+*.p12
+*.pfx
+/secrets/
+/credentials.json

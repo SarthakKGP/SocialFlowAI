@@ -1,0 +1,37 @@
+# SocialFlow AI specification
+
+## Scope
+
+Build a zero-spend Instagram engagement tool for an authorized Instagram professional account. Use only Meta's official Unified Login Graph API for Instagram. Use Python and FastAPI, React with TypeScript and Tailwind, PostgreSQL with a free Supabase project where available, Gemini within available free quota, and Cloudflare Tunnel for controlled local webhook tests. Exclude third-party automation platforms, unofficial APIs, scraping, paid services, WhatsApp, and Threads from the assignment.
+
+Phase 0 delivers health, validation, safe diagnostic output, tests, and design documentation. Each subsequent phase requires owner approval before work starts. The acceptance criteria below define the intended product.
+
+## Acceptance criteria
+
+| ID | Feature | Acceptance criteria |
+| --- | --- | --- |
+| F00 | Foundation | A local launch and GET /api/health return 200 with status ok without Meta credentials. Missing or malformed diagnostic settings cause an actionable exit before any network call. |
+| F01 | Unified Login connectivity | Using a real authorized token, the assigned-account edge succeeds and returns an ID and username matching local configuration. A one-item media read reports a valid sample, an empty collection, or a sanitized failure. Scope inspection reports only evidence returned by the debugger. |
+| F10 | Webhook intake | A valid subscription challenge passes. Invalid or missing signatures and unknown accounts enqueue zero events. Delivering the same comment or message twice produces one durable event across worker restarts. |
+| F11 | Comment keyword triggers | Configured words or phrases match case-insensitively on an owned post and Reel. Nonmatching, duplicated, self-authored, or ineligible comments create zero automation actions. |
+| F12 | Public and private replies | One eligible matching comment creates at most one public reply and one private reply according to enabled rule actions. Replayed events and expired private-reply windows create no duplicate or late sends. |
+| F20 | Conversation AI | Two successive eligible inbound messages use previous turns. Answers use published knowledge. Unsupported questions, invalid model output, and quota exhaustion follow a configured fallback without sending fabricated business information. |
+| F21 | Knowledge base | An authorized operator can create, edit, publish, and retire entries. The next answer uses the active revision, and another account cannot access it. |
+| F22 | Lead extraction and scoring | A validated schema captures configured fields only after affirmative consent. Duplicate messages produce one logical lead. The same inputs produce the same bounded score and reasons. Revocation stops collection and follows the deletion policy. |
+| F23 | History and lead dashboard | After restart, an authorized operator can browse paginated conversations and messages in order, filter leads, and update lead status. Cross-account access fails. |
+| F24 | Pause and human takeover | Pausing or claiming a conversation blocks automated sends, including queued ones. Manual replies are auditable and subject to Meta eligibility. An authorized resume enables subsequent eligible automation. |
+| F25 | Global automation kill switch | With the switch off, new and queued automated replies and scheduled publishing attempts create zero Meta writes. The setting survives restart. A change creates an actor-and-time audit entry. |
+| F30 | Publishing | A permitted operator validates and publishes one test feed post, one Reel, and one Story for the business account, individually gated by user approval for any live tests. The dashboard shows the resulting provider ID or actionable failure. |
+| F31 | Scheduling | Jobs accept an explicit timezone and persist in UTC. Pending jobs can be canceled or rescheduled. Restart and overlapping workers do not repeat a successful publish. Ambiguous outcomes are surfaced for reconciliation. |
+| F40 | Activity and analytics | A date-filtered view shows matched triggers, attempted and successful sends, failures, handoffs, leads, and publishing outcomes. Replaying events leaves counts unchanged. Activity entries exclude credentials and message text. |
+| F41 | Privacy and rate limits | Unauthorized users cannot read or mutate other account data. Tests exercise retention and deletion, window boundaries, rate limiting, and invalid-token stop behavior. No outbound action is created without a permitted trigger or operator action. |
+
+## Development and rollout
+
+| Capability | Development mode | Client rollout |
+| --- | --- | --- |
+| Account and media reads | Standard Access for authorized app-role testers, subject to actual token and asset grants. The dedicated professional test account is used for live reads. | Live mode and Advanced Access to required permissions via App Review. |
+| Webhooks, replies and publishing | Local simulation is available with fixtures. App-role testing depends on Meta's endpoint and webhook field requirements, dashboard access, asset grants, and approved live test scope. Check webhook delivery before enabling writes. | Live mode, relevant reviewed scopes, and any field-specific Advanced Access requirements. |
+| Knowledge, inbox and analytics | Local development can use synthetic data. | Require authenticated operators, account isolation, consent and data controls before using customer data. |
+
+Business verification is a separate Meta approval prerequisite where required for the requested access or business use case. Confirm the exact dashboard requirements before rollout. Role-based testing is available while the app is unpublished, subject to the documented feature requirements. See [Unified Login permissions](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/permissions) and [Instagram App Review](https://developers.facebook.com/documentation/instagram-platform/app-review).

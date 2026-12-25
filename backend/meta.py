@@ -1,0 +1,140 @@
+"""Read-only client for Meta's Instagram API with Unified Login."""
+
+from collections.abc import Mapping
+from typing import Any
+
+import httpx
+
+from backend.config import MetaSettings
+
+GRAPH_HOST = "https://graph.facebook.com"
+INSTAGRAM_SCOPES = (
+    "instagram_basic",
+    "instagram_manage_messages",
+    "instagram_manage_comments",
+    "instagram_content_publish",
+)
+
+
+def _integer(value: object) -> int | None:
+    return value if type(value) is int else None
+
+
+class MetaError(RuntimeError):
+    """Only normalized fields from the provider are retained."""
+
+    def __init__(
+        self,
+        kind: str,
+        status: int | None = None,
+        error: Mapping[str, Any] | None = None,
+    ):
+        super().__init__(kind)
+        self.kind = kind
+        self.status = status
+        self.code = _integer(error.get("code")) if error else None
+        self.subcode = _integer(error.get("error_subcode", error.get("subcode"))) if error else None
+
+    def details(self) -> dict[str, str | int | None]:
+        if self.code in {102, 190} or self.kind == "invalid_token":
+            action = "Check the token in Meta's debugger and regenerate it in Unified Login if invalid."
+        elif self.status == 429 or self.code in {4, 17, 32, 613}:
+            action = "Check Meta usage limits and wait before manually rerunning."
+        elif self.status in {401, 403} or self.code in {10, 200}:
+            action = "Check token grants, assigned Instagram assets, app access level, and tester roles."
+        elif self.kind in {"timeout", "transport"}:
+            action = "Check DNS, HTTPS connectivity, and TLS trust for graph.facebook.com."
+        elif self.status is not None and self.status >= 500:
+            action = "Check Meta platform status before manually rerunning."
+        else:
+            action = "Check the Unified Login configuration, Graph API version, and endpoint availability."
+        return {
+            "kind": self.kind,
+            "http_status": self.status,
+            "meta_code": self.code,
+            "meta_subcode": self.subcode,
+            "action": action,
+        }
+
+
+class MetaClient:
+    def __init__(self, settings: MetaSettings, http: httpx.Client):
+        self.settings = settings
+        self.http = http
+
+    def assigned_accounts(self) -> tuple[list[dict], bool]:
+        payload = self._get(
+            "me/assigned_instagram_accounts",
+            {"fields": "id,username", "limit": "25"},
+            self.settings.access_token,
+        )
+        paging = payload.get("paging")
+        return self._rows(payload), isinstance(paging, dict) and bool(paging.get("next"))
+
+    def media_sample(self) -> list[dict]:
+        payload = self._get(
+            f"{self.settings.account_id}/media",
+            {"fields": "id,media_type,timestamp", "limit": "1"},
+            self.settings.access_token,
+        )
+        rows = self._rows(payload)
+        if any(not all(isinstance(row.get(key), str) and row[key] for key in (
+            "id", "media_type", "timestamp"
+        )) for row in rows):
+            raise MetaError("unexpected_response")
+        return rows
+
+    def inspect_scopes(self) -> list[str] | None:
+        # The documented debugger requires input_token in the query. The
+        # credential that authorizes inspection still goes in the header.
+        payload = self._get(
+            "debug_token",
+            {"input_token": self.settings.access_token},
+            self.settings.debugger_token,
+        )
+        data = payload.get("data")
+        if not isinstance(data, dict):
+            raise MetaError("unexpected_response")
+        if data.get("is_valid") is False:
+            error = data.get("error")
+            raise MetaError("invalid_token", error=error if isinstance(error, dict) else None)
+        if data.get("is_valid") is not True:
+            raise MetaError("unexpected_response")
+        scopes = data.get("scopes")
+        if not isinstance(scopes, list):
+            return None
+        if not all(isinstance(scope, str) for scope in scopes):
+            raise MetaError("unexpected_response")
+        return [scope for scope in INSTAGRAM_SCOPES if scope in scopes]
+
+    @staticmethod
+    def _rows(payload: dict) -> list[dict]:
+        rows = payload.get("data")
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise MetaError("unexpected_response")
+        return rows
+
+    def _get(self, path: str, params: dict[str, str], token: str) -> dict:
+        try:
+            response = self.http.get(
+                f"{GRAPH_HOST}/{self.settings.graph_version}/{path}",
+                params=params,
+                headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+                timeout=self.settings.timeout_seconds,
+                follow_redirects=False,
+            )
+        except httpx.TimeoutException:
+            raise MetaError("timeout") from None
+        except httpx.RequestError:
+            raise MetaError("transport") from None
+
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = None
+        error = payload.get("error") if isinstance(payload, dict) else None
+        if not response.is_success or error is not None:
+            raise MetaError("graph_error", response.status_code, error if isinstance(error, dict) else None)
+        if not isinstance(payload, dict):
+            raise MetaError("unexpected_response", response.status_code)
+        return payload
