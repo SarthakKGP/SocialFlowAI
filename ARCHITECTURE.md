@@ -4,6 +4,13 @@
 
 FastAPI serves a local liveness endpoint independently of configuration for external services. The diagnostic loads configuration from process variables and the ignored project-root environment file, then calls the centralized Meta client. The client uses HTTPS with verification, an explicit version and timeout, and no redirects or retries. It fetches assigned account identity, then asks the matching account's media edge for a single record. If a same-app debugger credential is provided, it makes one additional token inspection request. It returns an allowlisted JSON result to the operator.
 
+## Phase 1
+
+- `backend.webhooks` is the only application served on the tunnel origin. It verifies the challenge or checks the raw request signature and size, normalizes supported events for the configured business account, and awaits the inbox commit before HTTP 200. No outbound Graph call runs inside the callback.
+- The separate worker claims a pending event with `FOR UPDATE SKIP LOCKED`. The transaction records its execution result and processed time together. Messages update conversation state without decreasing the last inbound timestamp. The inbox stores normalized fields rather than raw payloads. Worker status excludes message text, sender identifiers and credentials.
+- The event key is the account, event kind and provider ID. A dispatch requires a matched event and a currently enabled rule. Global settings start disabled and dry-run starts on. The local approval command requires the named event and action and checks the configured test sender. The worker never dispatches from an incoming message.
+- The dispatch transaction locks global settings and the selected rule, checks the rolling limit, and reserves one action per event before any POST. A timeout, server error or interrupted process leaves a terminal unknown or an in-flight reservation for reconciliation. No second attempt is made for that key. A committed reservation marks the dispatch boundary for the kill switch. Provider throttling applies a persistent cooldown, and token rejection disables automation. Operator changes and token-triggered disabling are audited.
+
 ## Proposed components
 
 | Component | Responsibility |

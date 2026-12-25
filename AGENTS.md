@@ -1,6 +1,6 @@
 # Engineering rules
 
-- Obtain explicit project-owner approval before starting Phase 1. Phase 0 authorizes local setup and read-only Instagram Graph API diagnostics.
+- Phase 1 authorizes local webhook, PostgreSQL and comment automation implementation. Obtain explicit project-owner approval before live Meta mutations or later phases. For Phase 1 this includes account subscriptions, public replies, private replies and creating test media.
 - Use only Meta's official API and Unified Login documentation for Instagram. Check the documented API version, token type, asset grant, access level, and permissions before implementing each endpoint.
 - Respect the zero-spend requirement. Use local or available free-tier services, stop when quota is exhausted, and keep billing disabled. Keep provider configuration server-side.
 - Keep credentials in ignored local environment files or an authorized secret store. Never output secrets, credential-bearing URLs, raw provider errors, webhook bodies, or customer data to logs. Use synthetic credentials and examples in tests. Verify staged paths and inspect staged content for secrets before committing.

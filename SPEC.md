@@ -4,7 +4,7 @@
 
 Build a zero-spend Instagram engagement tool for an authorized Instagram professional account. Use only Meta's official Unified Login Graph API for Instagram. Use Python and FastAPI, React with TypeScript and Tailwind, PostgreSQL with a free Supabase project where available, Gemini within available free quota, and Cloudflare Tunnel for controlled local webhook tests. Exclude third-party automation platforms, unofficial APIs, scraping, paid services, WhatsApp, and Threads from the assignment.
 
-Phase 0 delivers health, validation, safe diagnostic output, tests, and design documentation. Each subsequent phase requires owner approval before work starts. The acceptance criteria below define the intended product.
+Phase 0 delivers health, validation, safe diagnostic output, tests, and design documentation. Phase 1 covers signed Instagram webhook intake, persistent keyword evaluation, and one-event test dispatch subject to explicit approval. Each subsequent phase requires owner approval before work starts. The acceptance criteria below define the intended product.
 
 ## Acceptance criteria
 
@@ -14,7 +14,7 @@ Phase 0 delivers health, validation, safe diagnostic output, tests, and design d
 | F01 | Unified Login connectivity | Using a real authorized token, the assigned-account edge succeeds and returns an ID and username matching local configuration. A one-item media read reports a valid sample, an empty collection, or a sanitized failure. Scope inspection reports only evidence returned by the debugger. |
 | F10 | Webhook intake | A valid subscription challenge passes. Invalid or missing signatures and unknown accounts enqueue zero events. Delivering the same comment or message twice produces one durable event across worker restarts. |
 | F11 | Comment keyword triggers | Configured words or phrases match case-insensitively on an owned post and Reel. Nonmatching, duplicated, self-authored, or ineligible comments create zero automation actions. |
-| F12 | Public and private replies | One eligible matching comment creates at most one public reply and one private reply according to enabled rule actions. Replayed events and expired private-reply windows create no duplicate or late sends. |
+| F12 | Public and private replies | One eligible matching comment creates at most one public reply and one private reply according to enabled rule actions. Replayed events and expired private-reply windows create no duplicate or late sends. In Phase 1 a live dispatch requires approval for the named stored event, action and configured test customer. |
 | F20 | Conversation AI | Two successive eligible inbound messages use previous turns. Answers use published knowledge. Unsupported questions, invalid model output, and quota exhaustion follow a configured fallback without sending fabricated business information. |
 | F21 | Knowledge base | An authorized operator can create, edit, publish, and retire entries. The next answer uses the active revision, and another account cannot access it. |
 | F22 | Lead extraction and scoring | A validated schema captures configured fields only after affirmative consent. Duplicate messages produce one logical lead. The same inputs produce the same bounded score and reasons. Revocation stops collection and follows the deletion policy. |
@@ -31,7 +31,7 @@ Phase 0 delivers health, validation, safe diagnostic output, tests, and design d
 | Capability | Development mode | Client rollout |
 | --- | --- | --- |
 | Account and media reads | Standard Access for authorized app-role testers, subject to actual token and asset grants. The dedicated professional test account is used for live reads. | Live mode and Advanced Access to required permissions via App Review. |
-| Webhooks, replies and publishing | Local simulation is available with fixtures. App-role testing depends on Meta's endpoint and webhook field requirements, dashboard access, asset grants, and approved live test scope. Check webhook delivery before enabling writes. | Live mode, relevant reviewed scopes, and any field-specific Advanced Access requirements. |
+| Webhooks, replies and publishing | Local simulation is available with fixtures. Comment and messaging grants remain unverified. The webhook setup guide lists Live mode for app-user notifications and Advanced Access for comment notifications. A real event from each approved role account is required to demonstrate delivery. | Live mode, relevant reviewed scopes, and any field-specific Advanced Access requirements. |
 | Knowledge, inbox and analytics | Local development can use synthetic data. | Require authenticated operators, account isolation, consent and data controls before using customer data. |
 
 Business verification is a separate Meta approval prerequisite where required for the requested access or business use case. Confirm the exact dashboard requirements before rollout. Role-based testing is available while the app is unpublished, subject to the documented feature requirements. See [Unified Login permissions](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/permissions) and [Instagram App Review](https://developers.facebook.com/documentation/instagram-platform/app-review).

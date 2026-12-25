@@ -1,10 +1,10 @@
 # SocialFlow AI
 
-SocialFlow AI is an internship project for Instagram comment automation, customer engagement, and publishing through Meta's official APIs. Phase 0 provides a FastAPI health route and a read-only Unified Login diagnostic. The roadmap and acceptance criteria are in [SPEC.md](SPEC.md).
+SocialFlow AI is an internship project for Instagram comment automation, customer engagement, and publishing through Meta's official APIs. The backend provides a health route, a read-only Unified Login diagnostic, signed webhook intake and a PostgreSQL-backed keyword worker. The roadmap and acceptance criteria are in [SPEC.md](SPEC.md).
 
 ## Start locally on Windows
 
-From the repository root in PowerShell, create the virtual environment if it does not exist and install the Phase 0 dependencies.
+From the repository root in PowerShell, create the virtual environment if it does not exist and install the dependencies.
 
 ```powershell
 python -m venv .venv
@@ -20,6 +20,10 @@ Invoke-RestMethod http://127.0.0.1:8000/api/health
 ```
 
 The health endpoint returns HTTP 200 with `{"status":"ok"}`. It checks process liveness and runs without Meta credentials.
+
+## Phase 1 webhook and worker setup
+
+Follow the [Phase 1 runbook](PHASE1_RUNBOOK.md) to initialize PostgreSQL, start the webhook-only server, and configure a tunnel and Meta callback when approved. Automation starts off, dry-run starts on, and the sample rule starts disabled. The worker records outcomes in PostgreSQL. A live send requires explicit approval for the specific stored test event and action.
 
 ## Verify Meta connectivity
 

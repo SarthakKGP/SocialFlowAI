@@ -1,11 +1,13 @@
-"""Read-only client for Meta's Instagram API with Unified Login."""
+"""Client for Meta's Instagram API with Unified Login."""
 
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Any
 
 import httpx
 
 from backend.config import MetaSettings
+from backend.events import numeric_id
 
 GRAPH_HOST = "https://graph.facebook.com"
 INSTAGRAM_SCOPES = (
@@ -55,6 +57,22 @@ class MetaError(RuntimeError):
             "meta_subcode": self.subcode,
             "action": action,
         }
+
+    @property
+    def outcome(self) -> str:
+        if self.kind in {"timeout", "transport", "unexpected_response"} or (
+            self.status is not None and (self.status >= 500 or 300 <= self.status < 400)
+        ):
+            return "unknown"
+        if self.status == 429 or self.code in {4, 17, 32, 613, 80000, 80002}:
+            return "rate_limited"
+        if self.status == 401 or self.code in {102, 190}:
+            return "invalid_token"
+        if self.status == 403 or self.code in {10, 200}:
+            return "missing_permission"
+        if self.status == 404 or self.code == 803 or self.subcode == 33:
+            return "comment_unavailable"
+        return "rejected"
 
 
 class MetaClient:
@@ -115,13 +133,17 @@ class MetaClient:
         return rows
 
     def _get(self, path: str, params: dict[str, str], token: str) -> dict:
+        return self._request("GET", path, token, params=params)
+
+    def _request(self, method: str, path: str, token: str, **kwargs) -> dict:
         try:
-            response = self.http.get(
+            response = self.http.request(
+                method,
                 f"{GRAPH_HOST}/{self.settings.graph_version}/{path}",
-                params=params,
                 headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
                 timeout=self.settings.timeout_seconds,
                 follow_redirects=False,
+                **kwargs,
             )
         except httpx.TimeoutException:
             raise MetaError("timeout") from None
@@ -138,3 +160,50 @@ class MetaClient:
         if not isinstance(payload, dict):
             raise MetaError("unexpected_response", response.status_code)
         return payload
+
+    def comment_created_at(self, comment_id: str) -> datetime:
+        payload = self._get(_comment_id(comment_id), {"fields": "id,timestamp"}, self.settings.access_token)
+        stamp = payload.get("timestamp")
+        if payload.get("id") == comment_id and isinstance(stamp, str):
+            try:
+                created_at = datetime.fromisoformat(stamp)
+                if created_at.tzinfo is not None:
+                    return created_at
+            except ValueError:
+                pass
+        raise MetaError("unexpected_response")
+
+    def public_reply(self, comment_id: str, text: str) -> str:
+        payload = self._request(
+            "POST", f"{_comment_id(comment_id)}/replies",
+            self.settings.access_token, json={"message": text},
+        )
+        return _response_id(payload, "id")
+
+    def private_reply(self, comment_id: str, text: str) -> str:
+        payload = self._request(
+            "POST", f"{self.settings.account_id}/messages", self.settings.access_token,
+            json={"recipient": {"comment_id": _comment_id(comment_id)}, "message": {"text": text}},
+        )
+        return _response_id(payload, "message_id")
+
+    def subscribe_webhooks(self) -> None:
+        payload = self._request(
+            "POST", f"{self.settings.account_id}/subscribed_apps", self.settings.access_token,
+            data={"subscribed_fields": "comments,messages"},
+        )
+        if payload.get("success") is not True:
+            raise MetaError("unexpected_response")
+
+
+def _comment_id(value: str) -> str:
+    if not numeric_id(value):
+        raise MetaError("invalid_comment_id")
+    return value
+
+
+def _response_id(payload: dict, key: str) -> str:
+    value = payload.get(key)
+    if isinstance(value, str) and 0 < len(value) <= 512 and value.isascii() and value.isprintable():
+        return value
+    raise MetaError("unexpected_response")
