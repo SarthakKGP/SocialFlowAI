@@ -563,6 +563,8 @@ def test_multi_turn_memory_grounding_and_dry_run(repo):
     assert turn(repo,first)["reply"] == turn(repo,second)["reply"] == "Eight weeks"
     assert turn(repo,second)["status"]=="dry_run"
     assert {item["role"] for item in fake.context[1]["history"]}=={"customer","simulated_assistant"}
+    assert {"role":"customer","text":"How long?"} in fake.context[1]["history"]
+    assert {"role":"simulated_assistant","text":"Eight weeks"} in fake.context[1]["history"]
     assert not process_turn(repo,BUSINESS,ai_settings(),fake)
 
 

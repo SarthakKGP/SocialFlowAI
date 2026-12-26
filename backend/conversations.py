@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from pydantic import ValidationError
 
 from backend.conversation_ai import (
-    CONSENT, EMAIL, FALLBACK, REVOKE, ProviderFailure, ReplyDecision, render, supported_lead,
+    CONSENT, EMAIL, FALLBACK, REVOKE, ProviderFailure, ReplyDecision, customer_knowledge, render, supported_lead,
 )
 from backend.diagnostics import emit
 
@@ -56,7 +56,7 @@ def _context(db, row, settings, consent):
         selected.append({"role":item["role"],"text":text})
         remaining -= len(text)
     return {"history":list(reversed(selected)),"latest_customer_message":latest,"consent":consent,
-            "knowledge":settings.knowledge.model_dump(exclude_none=True)}
+            "knowledge":customer_knowledge(settings.knowledge.model_dump(exclude_none=True))}
 
 
 def _claim(repo, account, settings, customer):
@@ -144,7 +144,8 @@ def process_turn(repo, account, settings, provider, *, customer=None):
     intent=None
     try:
         decision=ReplyDecision.model_validate_json(provider.generate(context))
-        reply,human=render(decision,context["knowledge"])
+        reply,human=render(decision,context["knowledge"],consent=context["consent"],
+                           prior_customer=any(item["role"]=="customer" for item in context["history"]))
         intent=decision.intent
         if context["consent"]:
             fields=supported_lead(decision.lead,context["latest_customer_message"])

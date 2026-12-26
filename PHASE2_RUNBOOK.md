@@ -44,7 +44,7 @@ Lead IDs are conversation IDs. History distinguishes incoming, simulated, drafte
    .\.venv\Scripts\python.exe -m scripts.phase2 worker --once --approve-gemini
    ```
 
-3. Review the draft and event ID through the local operator API. A paused conversation, human takeover, draft requiring assistance, superseded message, or expired customer window blocks delivery. Only with separate explicit approvals for arming and sending one reviewed DM to the designated customer:
+3. Review the draft and event ID through the local operator API. For a wording regression, use a fresh inbound test message and leave existing turns intact. Check that the draft acknowledges relevant customer context, asks at most one useful question, and uses only approved facts. The model selects reply components through a validated schema. The server renders the final text, filters internal descriptions, and offers human help when facts are missing. A consent invitation does not grant consent. Lead fields still require the customer's explicit opt-in and evidence in the latest message. A paused conversation, human takeover, draft requiring assistance, superseded message, or expired customer window blocks delivery. Only with separate explicit approvals for arming and sending one reviewed DM to the designated customer:
 
    ```powershell
    $eventId = <REVIEWED_LOCAL_EVENT_ID>
