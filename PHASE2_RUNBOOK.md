@@ -33,7 +33,11 @@ Set a securely generated `OPERATOR_API_TOKEN` of at least 32 characters in the i
 | GET | `/api/leads/{lead_id}` |
 | PATCH | `/api/conversations/{conversation_id}/controls` with `paused` and/or `human_takeover` booleans |
 
-Lead IDs are conversation IDs. History distinguishes incoming, simulated, drafted and sent messages. Store only verified Python course facts in `COURSE_KNOWLEDGE_JSON`. Supported fields are `description`, `pricing`, `duration`, `eligibility`, `faq` and `contact`. Empty values result in human-assistance wording when information is needed. No course promises ship with the app. The customer can send `I agree to share my lead details` to opt in and `I withdraw my lead consent` to stop extraction and suppress access to the retained lead. The operator must explain the purpose up front. Data erasure and retention administration remain outside this phase.
+Lead IDs are conversation IDs. History distinguishes incoming, simulated, drafted and sent messages. Store only verified business facts in `COURSE_KNOWLEDGE_JSON`. Supported fields are `description`, `pricing`, `duration`, `eligibility`, `faq`, `contact`, `curriculum`, `learning_objectives`, `projects`, `schedule` and `certification`. Leave unknown fields unset. The worker can independently answer general learning questions from its curated educational guidance. Drafts may combine that guidance with verified facts or offer human help for requested business details that are unavailable.
+
+Edit [the fictional course profile](examples/python_course_demo.json) for synthetic exercises. It supplies illustrative objectives, projects, common questions and a lead qualification workflow. It stays outside runtime model context and `COURSE_KNOWLEDGE_JSON`.
+
+When a customer expresses interest in a next step after discussing their needs, the draft can offer optional contact sharing. The customer can send `I agree to share my lead details` to opt in and `I withdraw my lead consent` to stop extraction and suppress access to the retained lead. The operator must explain the purpose up front. Data erasure and retention administration remain outside this phase.
 
 ## Controlled external tests after approval
 

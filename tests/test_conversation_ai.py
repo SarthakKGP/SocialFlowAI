@@ -1,9 +1,13 @@
+import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
-from backend.conversation_ai import CONSENT, FALLBACK, INSTRUCTIONS, LeadFields, ReplyDecision, render, supported_lead
+from backend.conversation_ai import (
+    CONSENT, FALLBACK, GENERAL_GUIDANCE, INSTRUCTIONS, Knowledge, LeadFields, ReplyDecision, render, supported_lead,
+)
 from backend.conversations import in_window
 
 
@@ -61,3 +65,47 @@ def test_consent_invitation_requires_prior_conversation_and_is_optional():
     assert CONSENT not in render(decision,{},prior_customer=True,consent=True)[0]
     reply,human=render(decision,{},prior_customer=True)
     assert CONSENT in reply and "either way" in reply and not human
+
+
+def test_demo_questions_exercise_general_guidance_without_business_claims():
+    path=Path(__file__).resolve().parents[1]/"examples"/"python_course_demo.json"
+    profile=json.loads(path.read_text(encoding="utf-8"))
+    assert profile["classification"]=="synthetic_demo_only"
+    assert {"pricing","schedule","duration","certification","contact"}.isdisjoint(profile)
+    with pytest.raises(ValidationError):
+        Knowledge.model_validate(profile)
+    for scenario in profile["common_beginner_questions"]:
+        key=scenario["general_guidance"]
+        decision=ReplyDecision(intent="course_question",needs_human=False,facts=[],lead=LeadFields(),guidance=key)
+        assert render(decision,{})==(GENERAL_GUIDANCE[key],False)
+
+
+def test_unknown_pricing_keeps_general_help_and_offers_human_assistance():
+    decision=ReplyDecision(intent="course_question",needs_human=False,facts=["pricing"],lead=LeadFields(),
+                           guidance="first_project",follow_up="practice")
+    assert render(decision,{})==(f"{GENERAL_GUIDANCE['first_project']}\n{FALLBACK}",True)
+
+
+def test_course_curriculum_can_only_come_from_verified_business_knowledge():
+    decision=ReplyDecision(intent="course_question",needs_human=False,facts=["curriculum"],lead=LeadFields())
+    assert render(decision,{})==(FALLBACK,True)
+    assert render(decision,{"curriculum":"The course covers Python syntax and debugging."})==(
+        "The course covers Python syntax and debugging.",False,
+    )
+    with pytest.raises(ValidationError):
+        decision.__class__.model_validate({**decision.model_dump(),"guidance":"The course includes NumPy."})
+
+
+def test_clarifying_question_and_explicit_human_handoff():
+    decision=ReplyDecision(intent="course_question",needs_human=False,facts=[],lead=LeadFields(),
+                           follow_up="learning_goal")
+    assert render(decision,{})==("What would you like to be able to do with Python?",False)
+    assert render(decision.model_copy(update={"needs_human":True}),{})==(FALLBACK,True)
+
+
+def test_contact_sharing_is_optional_and_requires_recorded_consent():
+    decision=ReplyDecision(intent="lead",needs_human=False,facts=[],lead=LeadFields(),
+                           guidance="python_basics",follow_up="contact")
+    assert render(decision,{},prior_customer=True)==(GENERAL_GUIDANCE["python_basics"],False)
+    reply,human=render(decision,{},prior_customer=True,consent=True)
+    assert "If you’d like a follow-up" in reply and "email or phone" in reply and not human

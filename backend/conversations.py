@@ -6,7 +6,8 @@ from datetime import UTC, datetime, timedelta
 from pydantic import ValidationError
 
 from backend.conversation_ai import (
-    CONSENT, EMAIL, FALLBACK, REVOKE, ProviderFailure, ReplyDecision, customer_knowledge, render, supported_lead,
+    CONSENT, EMAIL, FALLBACK, GENERAL_GUIDANCE, REVOKE, ProviderFailure, ReplyDecision, customer_knowledge,
+    render, supported_lead,
 )
 from backend.diagnostics import emit
 
@@ -56,7 +57,8 @@ def _context(db, row, settings, consent):
         selected.append({"role":item["role"],"text":text})
         remaining -= len(text)
     return {"history":list(reversed(selected)),"latest_customer_message":latest,"consent":consent,
-            "knowledge":customer_knowledge(settings.knowledge.model_dump(exclude_none=True))}
+            "knowledge":customer_knowledge(settings.knowledge.model_dump(exclude_none=True)),
+            "educational_guidance":GENERAL_GUIDANCE}
 
 
 def _claim(repo, account, settings, customer):

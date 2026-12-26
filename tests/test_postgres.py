@@ -573,6 +573,8 @@ def test_incremental_lead_requires_consent_and_verbatim_support(repo):
     inbound(repo,"m1","Morgan morgan@example.test")
     process_turn(repo,BUSINESS,ai_settings(),fake)
     assert "morgan@example.test" not in fake.context[0]["latest_customer_message"]
+    with repo.connect() as db:
+        assert db.execute("SELECT count(*) AS count FROM conversation_leads").fetchone()["count"]==0
     inbound(repo,"m2",CONSENT)
     process_turn(repo,BUSINESS,ai_settings(),fake)
     inbound(repo,"m3","I am Morgan. My email is morgan@example.test.")
@@ -583,6 +585,28 @@ def test_incremental_lead_requires_consent_and_verbatim_support(repo):
     with repo.connect() as db:
         row=db.execute("SELECT name,email,phone FROM conversation_leads").fetchone()
     assert row=={"name":"Morgan","email":"morgan@example.test","phone":"2025550101"}
+
+
+def test_general_guidance_uses_history_without_demo_course_claims(repo):
+    class EducationalAI(FakeAI):
+        def generate(self, context):
+            self.context.append(context)
+            return json.dumps({"intent":"course_question","needs_human":False,"facts":[],"lead":{},
+                               "acknowledgement":"beginner","guidance":"data_science_path","follow_up":"practice"})
+
+    settings=ai_settings(knowledge=Knowledge())
+    inbound(repo,"m1","I've never coded before.")
+    assert process_turn(repo,BUSINESS,settings,FakeAI(facts=[]))
+    event=inbound(repo,"m2","How would I get started with data science?")
+    fake=EducationalAI()
+    assert process_turn(repo,BUSINESS,settings,fake)
+    assert fake.context[0]["knowledge"]=={}
+    assert "data_science_path" in fake.context[0]["educational_guidance"]
+    assert {"role":"customer","text":"I've never coded before."} in fake.context[0]["history"]
+    draft=turn(repo,event)
+    assert draft["status"]=="dry_run" and not draft["needs_human"] and draft["dispatch_at"] is None
+    assert "new to Python" in draft["reply"] and "load a small CSV" in draft["reply"]
+    assert draft["reply"].count("?")==1 and "course" not in draft["reply"].lower()
 
 
 @pytest.mark.parametrize(("failure","reason"),[(ProviderFailure("timeout"),"timeout"),(ProviderFailure("provider_quota"),"provider_quota")])

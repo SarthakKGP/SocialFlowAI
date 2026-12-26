@@ -1,0 +1,47 @@
+{
+  "classification": "synthetic_demo_only",
+  "title": "Fictional Python and Data Science Foundations",
+  "target_audience": "Beginners interested in learning Python and exploring data science.",
+  "illustrative_curriculum": [
+    "Python fundamentals, including variables and basic data types",
+    "Loops and reusable functions",
+    "Numerical arrays with NumPy",
+    "Loading, cleaning and summarizing tabular data with Pandas",
+    "Data visualization and introductory data analysis"
+  ],
+  "learning_objectives": [
+    "Write simple Python programs with variables, loops and functions.",
+    "Load a small CSV, find missing values and calculate basic summaries.",
+    "Pick a chart for a simple question and explain what the chart shows."
+  ],
+  "sample_beginner_projects": [
+    "Compare average temperatures by month in a public weather dataset.",
+    "Summarize spending by category using a fictional set of transactions.",
+    "Plot attendance trends using a synthetic event dataset."
+  ],
+  "common_beginner_questions": [
+    {
+      "question": "Where should I start if I have never coded?",
+      "general_guidance": "python_basics"
+    },
+    {
+      "question": "How do I go from Python basics to analyzing data?",
+      "general_guidance": "data_science_path"
+    },
+    {
+      "question": "What could I build as my first project?",
+      "general_guidance": "first_project"
+    },
+    {
+      "question": "Is Pandas useful for working with spreadsheets?",
+      "general_guidance": "pandas"
+    }
+  ],
+  "lead_qualification_workflow": [
+    "Answer the immediate question and use any goal or experience the learner already shared.",
+    "Ask one relevant question about the goal, background or preferences if it would help.",
+    "Offer optional follow-up only when the learner expresses interest in a next step.",
+    "Explain the purpose and ask for explicit consent before storing lead details.",
+    "After consent, accept only details the learner volunteers and let them keep chatting without sharing contact information."
+  ]
+}
