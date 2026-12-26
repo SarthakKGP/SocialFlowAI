@@ -29,7 +29,7 @@ Place `DATABASE_URL` in the existing ignored `.env`. Copy the Meta **App setting
 .\.venv\Scripts\python.exe -m scripts.phase1 status
 ```
 
-`init-token` saves a randomly generated token locally and preserves an existing value. Copy the value into Meta from your editor. Keep it out of terminal output, chat and shared screenshots. `init` applies [001_phase1.sql](migrations/001_phase1.sql) and [002_control_audit.sql](migrations/002_control_audit.sql) once and seeds the disabled **Python course** rule. The controls start with automation off, dry-run on and a limit of two attempts per minute. Process environment variables take precedence over `.env`.
+`init-token` saves a randomly generated token locally and preserves an existing value. Copy the value into Meta from your editor. Keep it out of terminal output, chat and shared screenshots. `init` applies [001_phase1.sql](migrations/001_phase1.sql), [002_control_audit.sql](migrations/002_control_audit.sql), and [003_controlled_live_test.sql](migrations/003_controlled_live_test.sql) once and seeds the disabled **Python course** rule on a new database. The controls start with automation off, dry-run on and a limit of two attempts per minute. Process environment variables take precedence over `.env`.
 
 For PostgreSQL tests, set `TEST_DATABASE_URL` in the test process to a dedicated test database. The test role needs permission to create and drop its own temporary schemas. Then run `.\.venv\Scripts\python.exe -m pytest -q`. With no test DSN, pytest reports database tests as skipped.
 
@@ -76,30 +76,52 @@ Use the HTTPS URL printed by Cloudflare. Temporary tunnel URLs can change every 
 
 Diagnostics are JSON lines in the webhook and worker consoles. If no receipt line appears, check the tunnel and Meta delivery status first. The dashboard sample does not establish account-level subscription or real comment delivery. Verify those separately before testing writes.
 
-## Live verification procedure
+## First controlled live reply test
 
-1. Use the authorized public professional test account and the designated, consenting test customer account. Give both accounts the necessary Meta role and accept relevant invitations where the dashboard requires them. Use a pre-existing test post or Reel on the professional account. If it has no media, pause for an approved test fixture.
-2. In the Meta app open **Use cases → Manage messaging & content on Instagram → Customize → API setup with Unified login → Configure webhooks**. Set the callback to `https://<quick-tunnel-host>/api/webhooks/instagram`. Paste the local verification token into the dashboard and click **Verify and save**. Record whether the dashboard accepts the callback.
-3. Select `comments` and `messages` on the Instagram webhook object. Confirm the dashboard fields match. Account subscription changes Meta state. With explicit approval, run `.\.venv\Scripts\python.exe -m scripts.phase1 subscribe --approved` once. A positive response establishes account subscription only. If Meta rejects a permission, record its numeric codes and check the account's grants and access level before continuing.
-4. With operator approval to enable the sample for the test, run the commands below and leave dry-run on. The designated customer comments `PYTHON` on the existing test media. Confirm `status` shows a processed local comment event with outcome `dry_run` and zero attempts. The dashboard's synthetic Test delivery can help troubleshoot, but only a comment from the designated account verifies real delivery.
+1. Leave automation off and dry-run on while restarting. Stop the existing webhook Uvicorn process and worker with Ctrl+C in their own terminals. Start PostgreSQL if needed using the [restart commands](PROGRESS.md#restart-the-four-services), then apply the migration and check status from the repository root:
+
+   ```powershell
+   .\.venv\Scripts\python.exe -m scripts.phase1 init
+   .\.venv\Scripts\python.exe -m scripts.phase1 status
+   ```
+
+   Restart the following commands in separate terminals. If the tunnel already points to port 8001, it can stay running while the local origin restarts.
+
+   ```powershell
+   .\.venv\Scripts\python.exe -m uvicorn backend.webhooks:app --host 127.0.0.1 --port 8001 --no-access-log
+   .\.venv\Scripts\python.exe -m scripts.phase1 worker
+   cloudflared tunnel --url http://127.0.0.1:8001
+   ```
+
+   If the tunnel hostname changes, reverify the callback in Meta with the new HTTPS address and the existing local verify token. Restart the optional port 8000 application separately if it is running.
+
+2. After explicit approval to arm one test, confirm the authorized business, designated customer, one existing post or Reel, and the exact new top-level comment. Privately set `INSTAGRAM_TEST_CUSTOMER_ID` in `.env` to the designated customer's scoped sender ID from a prior authorized event. Replace the placeholder below with the selected media ID. Agree on the exact unique comment, including `PYTHON`, before arming. Check the two sample templates before enabling the rule.
 
    ```powershell
    .\.venv\Scripts\python.exe -m scripts.phase1 enable-rule 'Python course' on
-   .\.venv\Scripts\python.exe -m scripts.phase1 controls --automation on --dry-run on
+   .\.venv\Scripts\python.exe -m scripts.phase1 arm-live-test --media-id '<APPROVED_MEDIA_ID>' --marker 'PYTHON <UNIQUE_TEST_MARKER>' --ttl-minutes 15 --max-age-minutes 15 --approved
    .\.venv\Scripts\python.exe -m scripts.phase1 status
    ```
 
-5. Identify the local event number from `status`. Privately read the event's `actor_id` in the local PostgreSQL client (query: `SELECT actor_id FROM webhook_events WHERE id = <LOCAL_EVENT_ID>;`). Confirm that this event came from the customer performing the test and set `INSTAGRAM_TEST_CUSTOMER_ID` to that scoped ID in `.env`.
-6. After explicit approval for the named event and its public reply, set dry-run off, run the single public action, and verify the reply in Instagram and the `sent` audit state. After separate approval for the private reply, run the single private action. Confirm delivery in the designated customer's Inbox or Requests, and verify the attempt state. Stop if the outcome is `unknown` or `in_flight`. An operator must reconcile it in Instagram before deciding how to proceed.
+   Arming records a UTC cutoff and enables dispatch for that scope and duration. Only the designated customer should post the agreed comment, after arming. Wait for `awaiting_approval` in status. Identify the new local event number and confirm its account, customer, media, exact text, and receipt time privately. Previously processed comments are ineligible. The worker does not send replies.
+
+3. Request explicit approval for each action on that exact event. Substitute the new event number in the command below. Send the private action first so the public template refers to a DM that was actually sent. Check status after each approved command and stop on a failure.
 
    ```powershell
-   .\.venv\Scripts\python.exe -m scripts.phase1 controls --dry-run off
-   .\.venv\Scripts\python.exe -m scripts.phase1 send --event <LOCAL_EVENT_ID> --action public --approved
    .\.venv\Scripts\python.exe -m scripts.phase1 send --event <LOCAL_EVENT_ID> --action private --approved
+   .\.venv\Scripts\python.exe -m scripts.phase1 status
+   .\.venv\Scripts\python.exe -m scripts.phase1 send --event <LOCAL_EVENT_ID> --action public --approved
    .\.venv\Scripts\python.exe -m scripts.phase1 status
    ```
 
-7. Replay the same comment identity with `.\.venv\Scripts\python.exe -m scripts.phase1 replay-check --event <LOCAL_EVENT_ID>`. It sends a freshly signed copy of the stored event fields only to the loopback callback. Verify `duplicate_ignored=true` and unchanged attempt rows in `status`. Actual Meta retries are subject to the same uniqueness key.
-8. Restore safe defaults with `.\.venv\Scripts\python.exe -m scripts.phase1 controls --automation off --dry-run on` and `.\.venv\Scripts\python.exe -m scripts.phase1 enable-rule 'Python course' off`. Stop the tunnel when finished.
+   Each action checks Meta creation time again. An ambiguous write is recorded as `unknown`. A process interruption can leave `in_flight`. Stop and reconcile either outcome in Instagram before any further test. The dispatcher blocks further attempts for the same action and blocks arming while an in-flight reservation remains unresolved.
+
+4. Successful completion of both actions, an eligible dispatch failure, revocation, or expiry restores automation off and dry-run on. Revoke after a private-only or public-only test, or to stop early. Disable the sample rule when finished.
+
+   ```powershell
+   .\.venv\Scripts\python.exe -m scripts.phase1 revoke-live-test
+   .\.venv\Scripts\python.exe -m scripts.phase1 enable-rule 'Python course' off
+   .\.venv\Scripts\python.exe -m scripts.phase1 status
+   ```
 
 To configure another rule, run `scripts.phase1 rule --name <name> --keyword <phrase>` with optional additional `--keyword` and `--media-id` values, and at least one of `--public` or `--private`. A create or edit leaves the rule disabled until explicitly enabled. The earliest enabled matching rule wins. Review its approved templates and target event before running a manual send.

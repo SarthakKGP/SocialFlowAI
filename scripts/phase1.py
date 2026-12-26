@@ -54,11 +54,29 @@ def _run(args) -> int:
         _report("database_initialized")
     elif args.command == "status":
         _report("phase1_status", **repo.activity(account))
+    elif args.command == "arm-live-test":
+        if not args.approved:
+            raise ConfigError("Arming a controlled live test requires explicit approval.")
+        customer = numeric_id(read("INSTAGRAM_TEST_CUSTOMER_ID"))
+        media = numeric_id(args.media_id)
+        marker = args.marker
+        if not customer or customer == account:
+            raise ConfigError("Set INSTAGRAM_TEST_CUSTOMER_ID to the designated test customer's scoped sender ID.")
+        if not media or not 1 <= len(marker) <= 128 or not marker.isprintable() or marker != marker.strip():
+            raise ConfigError("Provide a numeric media ID and the exact single-line test comment of up to 128 characters.")
+        outcome = repo.arm_test(account, customer, media, marker, args.max_age_minutes, args.ttl_minutes)
+        _report("controlled_live_test", outcome=outcome)
+        return 0 if outcome == "armed" else 1
+    elif args.command == "revoke-live-test":
+        revoked = repo.revoke_test(account)
+        _report("controlled_live_test", outcome="revoked" if revoked else "not_armed")
     elif args.command == "replay-check":
         return _replay(repo, account, args.event)
     elif args.command == "controls":
         if args.automation is None and args.dry_run is None and args.rate is None:
             raise ConfigError("Set at least one of --automation, --dry-run, or --rate.")
+        if args.dry_run == "off":
+            raise ConfigError("Only an explicitly approved arm-live-test can turn dry-run off.")
         repo.set_controls(_on_off(args.automation), _on_off(args.dry_run), args.rate)
         _report("controls_saved")
     elif args.command == "enable-rule":
@@ -159,6 +177,13 @@ def main() -> int:
     rule.add_argument("--public")
     rule.add_argument("--private")
     commands.add_parser("subscribe").add_argument("--approved", action="store_true")
+    arm = commands.add_parser("arm-live-test")
+    arm.add_argument("--media-id", required=True)
+    arm.add_argument("--marker", required=True)
+    arm.add_argument("--ttl-minutes", type=int, choices=range(1, 61), default=15, metavar="1-60")
+    arm.add_argument("--max-age-minutes", type=int, choices=range(1, 61), default=15, metavar="1-60")
+    arm.add_argument("--approved", action="store_true")
+    commands.add_parser("revoke-live-test")
     send = commands.add_parser("send")
     send.add_argument("--event", required=True, type=int)
     send.add_argument("--action", required=True, choices=("public", "private"))

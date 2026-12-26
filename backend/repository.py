@@ -1,5 +1,6 @@
 """PostgreSQL persistence for the webhook inbox and automation."""
 
+from datetime import UTC
 from getpass import getuser
 from pathlib import Path
 
@@ -47,12 +48,12 @@ class Repository:
             db.execute("SET LOCAL statement_timeout = '3s'")
             cursor.executemany("""
                 INSERT INTO webhook_events
-                    (account_id, kind, external_id, actor_id, occurred_at, body, media_id, excluded_reason)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    (account_id, kind, external_id, actor_id, occurred_at, body, media_id, excluded_reason, received_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, coalesce(%s, now()))
                 ON CONFLICT (account_id, kind, external_id) DO NOTHING
             """, [
                 (event.account_id, event.kind, event.external_id, event.actor_id, event.occurred_at,
-                 event.text, event.media_id, event.excluded_reason)
+                 event.text, event.media_id, event.excluded_reason, event.received_at)
                 for event in sorted(events, key=lambda event: (event.account_id, event.kind, event.external_id))
             ])
             return cursor.rowcount
@@ -99,6 +100,12 @@ class Repository:
 
     def set_controls(self, enabled: bool | None, dry_run: bool | None, rate: int | None) -> None:
         with self.connect() as db:
+            self.settings(db, lock=True)
+            if enabled is False or dry_run is True:
+                approval = self.active_test(db)
+                if approval:
+                    self.close_test(db, approval["id"], "controls_changed", getuser())
+                    enabled, dry_run = False, True
             db.execute("""
                 WITH updated AS (
                     UPDATE application_settings
@@ -142,15 +149,96 @@ class Repository:
             """, (getuser(), saved["id"]))
 
     @staticmethod
+    def active_test(db) -> dict | None:
+        return db.execute("""
+            SELECT *, expires_at <= clock_timestamp() AS expired
+            FROM controlled_live_tests WHERE stopped_at IS NULL
+        """).fetchone()
+
+    def arm_test(self, account: str, customer: str, media: str, marker: str,
+                 max_age_minutes: int, ttl_minutes: int) -> str:
+        with self.connect() as db:
+            self.settings(db, lock=True)
+            self.expire_test(db)
+            if self.active_test(db):
+                return "already_armed"
+            settings = self.settings(db)
+            if settings["automation_enabled"] or not settings["dry_run"]:
+                return "safe_controls_required"
+            if db.execute("SELECT 1 FROM outbound_message_attempts WHERE outcome = 'in_flight' LIMIT 1").fetchone():
+                return "action_in_flight"
+            rule = db.execute("""
+                SELECT id, updated_at FROM automation_rules
+                WHERE account_id = %s AND name = %s AND enabled
+                    AND (media_id IS NULL OR media_id = %s)
+                    AND public_reply IS NOT NULL AND private_reply IS NOT NULL
+                FOR UPDATE
+            """, (account, SAMPLE_RULE, media)).fetchone()
+            if not rule:
+                return "test_rule_unavailable"
+            db.execute("""
+                INSERT INTO controlled_live_tests (
+                    account_id, rule_id, rule_updated_at, media_id, customer_id, marker,
+                    cutoff_at, expires_at, max_age_minutes
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, statement_timestamp(),
+                        statement_timestamp() + make_interval(mins => %s), %s)
+            """, (account, rule["id"], rule["updated_at"], media, customer, marker,
+                  ttl_minutes, max_age_minutes))
+            self._test_controls(db, True, "live_test_armed", getuser())
+        return "armed"
+
+    def revoke_test(self, account: str) -> bool:
+        with self.connect() as db:
+            self.settings(db, lock=True)
+            approval = self.active_test(db)
+            if approval and approval["account_id"] == account:
+                self.close_test(db, approval["id"], "revoked", getuser())
+                return True
+        return False
+
+    def expire_test(self, db) -> None:
+        approval = self.active_test(db)
+        if approval and approval["expired"]:
+            self.settings(db, lock=True)
+            self.close_test(db, approval["id"], "expired")
+
+    def close_test(self, db, test_id: int, reason: str, actor: str = "controlled_dispatch") -> None:
+        if db.execute("""
+            UPDATE controlled_live_tests SET stopped_at = clock_timestamp(), stop_reason = %s
+            WHERE id = %s AND stopped_at IS NULL
+        """, (reason, test_id)).rowcount:
+            self._test_controls(db, False, "live_test_disarmed", actor)
+
+    @staticmethod
+    def _test_controls(db, armed: bool, operation: str, actor: str) -> None:
+        db.execute("""
+            WITH updated AS (
+                UPDATE application_settings
+                SET automation_enabled = %s, dry_run = %s, updated_at = clock_timestamp()
+                WHERE singleton RETURNING automation_enabled, dry_run, writes_per_minute
+            )
+            INSERT INTO automation_control_audit (actor, operation, automation_enabled, dry_run, writes_per_minute)
+            SELECT %s, %s, automation_enabled, dry_run, writes_per_minute FROM updated
+        """, (armed, not armed, actor, operation))
+
+    @staticmethod
+    def bind_test(db, test_id: int, event_id: int) -> None:
+        db.execute("""
+            UPDATE controlled_live_tests SET event_id = %s WHERE id = %s AND event_id IS NULL
+        """, (event_id, test_id))
+
+    @staticmethod
     def live_event(db, account: str, event_id: int, *, lock: bool = False) -> dict | None:
         suffix = " FOR UPDATE OF r" if lock else ""
         return db.execute("""
-            SELECT e.external_id, e.actor_id, e.media_id, e.body, r.enabled, r.keywords,
+            SELECT e.account_id, e.external_id, e.actor_id, e.media_id, e.body, e.received_at,
+                   r.id AS rule_id, r.updated_at AS rule_updated_at, r.enabled, r.keywords,
                    r.media_id AS rule_media_id, r.public_reply, r.private_reply
             FROM webhook_events e JOIN automation_executions x ON x.event_id = e.id
             JOIN automation_rules r ON r.id = x.rule_id AND r.account_id = e.account_id
             WHERE e.id = %s AND e.account_id = %s AND e.kind = 'comment'
-              AND x.outcome IN ('dry_run', 'awaiting_approval')
+              AND e.excluded_reason IS NULL AND x.outcome = 'awaiting_approval'
         """ + suffix, (event_id, account)).fetchone()
 
     @staticmethod
@@ -158,6 +246,12 @@ class Repository:
         return db.execute("""
             SELECT 1 FROM outbound_message_attempts WHERE event_id = %s AND action = %s
         """, (event_id, action)).fetchone() is not None
+
+    @staticmethod
+    def has_in_flight_attempt(db, event_id: int) -> bool:
+        return db.execute("""
+            SELECT 1 FROM outbound_message_attempts WHERE event_id = %s AND outcome = 'in_flight'
+        """, (event_id,)).fetchone() is not None
 
     @staticmethod
     def recent_attempts(db) -> int:
@@ -172,31 +266,32 @@ class Repository:
             INSERT INTO outbound_message_attempts (event_id, action, outcome) VALUES (%s, %s, 'in_flight')
         """, (event_id, action))
 
-    def finish(self, event_id: int, action: str, outcome: str, *, provider_id: str | None = None,
+    @staticmethod
+    def apply_meta_outcome(db, outcome: str) -> None:
+        if outcome == "rate_limited":
+            db.execute("""
+                UPDATE application_settings
+                SET blocked_until = greatest(blocked_until, now() + interval '5 minutes'), updated_at = now()
+                WHERE singleton
+            """)
+
+    def finish(self, test_id: int, event_id: int, action: str, outcome: str, *, provider_id: str | None = None,
                status: int | None = None, code: int | None = None, subcode: int | None = None) -> None:
         with self.connect() as db:
-            if outcome == "invalid_token":
-                db.execute("""
-                    WITH updated AS (
-                        UPDATE application_settings SET automation_enabled = false, updated_at = now()
-                        WHERE singleton AND automation_enabled
-                        RETURNING dry_run, writes_per_minute
-                    )
-                    INSERT INTO automation_control_audit
-                        (actor, operation, automation_enabled, dry_run, writes_per_minute)
-                    SELECT 'meta_dispatch', 'invalid_token', false, dry_run, writes_per_minute FROM updated
-                """)
-            if outcome == "rate_limited":
-                db.execute("""
-                    UPDATE application_settings
-                    SET blocked_until = greatest(blocked_until, now() + interval '5 minutes'), updated_at = now()
-                    WHERE singleton
-                """)
+            self.settings(db, lock=True)
+            self.apply_meta_outcome(db, outcome)
             db.execute("""
                 UPDATE outbound_message_attempts SET outcome = %s, http_status = %s, meta_code = %s,
                     meta_subcode = %s, provider_id = %s, finished_at = now()
                 WHERE event_id = %s AND action = %s AND outcome = 'in_flight'
             """, (outcome, status, code, subcode, provider_id, event_id, action))
+            if outcome != "sent":
+                self.close_test(db, test_id, outcome)
+            elif db.execute("""
+                SELECT count(*) AS total FROM outbound_message_attempts
+                WHERE event_id = %s AND outcome = 'sent'
+            """, (event_id,)).fetchone()["total"] == 2:
+                self.close_test(db, test_id, "completed")
 
     def activity(self, account: str) -> dict:
         with self.connect() as db:
@@ -215,7 +310,17 @@ class Repository:
                 FROM outbound_message_attempts a JOIN webhook_events e ON e.id = a.event_id
                 WHERE e.account_id = %s ORDER BY a.started_at DESC LIMIT 20
             """, (account,)).fetchall()
-            return {"controls": controls, "events": events, "attempts": attempts}
+            live_test = db.execute("""
+                SELECT event_id, cutoff_at, expires_at, max_age_minutes,
+                    CASE WHEN stopped_at IS NOT NULL THEN stop_reason
+                         WHEN expires_at <= clock_timestamp() THEN 'expired'
+                         ELSE 'armed' END AS state
+                FROM controlled_live_tests WHERE account_id = %s ORDER BY id DESC LIMIT 1
+            """, (account,)).fetchone()
+            if live_test:
+                for key in ("cutoff_at", "expires_at"):
+                    live_test[key] = live_test[key].astimezone(UTC).isoformat()
+            return {"controls": controls, "events": events, "attempts": attempts, "live_test": live_test}
 
     def stored_comment(self, account: str, event_id: int) -> dict | None:
         with self.connect() as db:

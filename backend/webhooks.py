@@ -3,6 +3,8 @@
 import hmac
 import json
 import re
+from dataclasses import replace
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import psycopg
@@ -47,6 +49,7 @@ def _persist(events) -> int:
 
 @router.post(PATH)
 async def receive(request: Request) -> dict:
+    received_at = datetime.now(UTC)
     request_id = uuid4().hex
     emit("webhook_received", request_id=request_id)
     try:
@@ -94,7 +97,9 @@ async def receive(request: Request) -> dict:
         emit("webhook_persistence", request_id=request_id, outcome="not_attempted", accepted=0, duplicates=0)
         return {"accepted": 0}
     try:
-        accepted = await run_in_threadpool(_persist, events)
+        accepted = await run_in_threadpool(
+            _persist, [replace(event, received_at=received_at) for event in events],
+        )
     except (ConfigError, psycopg.Error):
         emit("webhook_persistence", request_id=request_id, outcome="failed", reason="storage_unavailable")
         raise HTTPException(503, "Event storage unavailable") from None

@@ -3,7 +3,7 @@
 | Phase | Status | Scope |
 | --- | --- | --- |
 | 0 | Foundation delivered | Local FastAPI health, credential handling, read-only Graph diagnostic, tests and documentation. |
-| 1 | Meta callback verified, event delivery pending | Signed webhook ingress, PostgreSQL persistence, keyword worker, and dispatch controls. The dashboard sample still needs end-to-end verification. |
+| 1 | Controlled dispatch safeguards implemented | Real comment delivery and isolated dry-run passed. The first live reply test awaits explicit approval. |
 | 2 | Planned | Additional operator and handover controls, after approval. |
 | 3 | Planned | Conversation history, Gemini, knowledge, consent, leads and inbox. |
 | 4 | Planned | Post, Reel and Story publishing and durable scheduling. |
@@ -43,4 +43,12 @@ Run `.\.venv\Scripts\python.exe -m scripts.phase1 status` to confirm `dry_run=tr
 
 ### December 26 diagnostic follow-up
 
-Structured webhook and worker diagnostics are implemented. All 76 tests passed, including 21 PostgreSQL integration cases. The local database and worker are ready, with dry-run on, automation off, and an empty inbox. Repeat the dashboard sample using the [diagnostic runbook](PHASE1_RUNBOOK.md#repeat-the-meta-dashboard-comment-sample) and use the logs to confirm signature validation, account filtering, and any persistence outcome. Account-level subscription and real comment delivery still need verification. Any subscription change requires explicit approval.
+- All 76 tests passed, including 21 PostgreSQL integration cases.
+- The owner confirmed a fresh Meta dashboard `comments` sample reached the webhook. Its signature was valid. The parser found one comment and one account mismatch, reported `account_id_mismatch`, skipped persistence, and returned HTTP 200.
+- Live read-only Meta Graph API v27.0 checks matched the configured Instagram account ID and independently supplied test username. Before the approved write, the account subscription list was empty. The owner confirmed the dashboard fields and approved one account subscription request. Meta accepted it, and a subsequent read returned one subscription with both `comments` and `messages`.
+- The assigned-account read demonstrated basic access. Exact token grants remain unverified because a same-app debugger credential is unavailable.
+- The webhook-only server responded on port 8001, the tunnel and worker were running, and PostgreSQL status showed dry-run on, automation off, and zero events or outbound attempts. The running webhook server was launched without `--no-access-log`. Use the documented restart command before another callback verification so the verify token stays out of access logs.
+- The owner confirmed signed real comment delivery. PostgreSQL held one authorized comment, local event `1`, received at 11:37:13 IST and processed at 11:37:14 IST. The stored text matched the `PYTHON` keyword. The worker recorded `global_disabled` with no rule selected. The queue had zero pending comments and zero outbound attempts.
+- The approved fresh comment matched `PYTHON` on the same media and was persisted as local event `2` at 11:42:48 IST. The application worker recorded `global_disabled`. One isolated worker cycle in `socialflow_test` selected `Python course`, confirmed both templates, and recorded `dry_run` with zero outbound attempts and zero HTTP calls. The temporary schema was removed.
+- The application snapshot was unchanged by the isolated run. The UTC freshness cutoff and bounded approval are now implemented. The [first controlled live test](PHASE1_RUNBOOK.md#first-controlled-live-reply-test) requires separate operator approval to arm and to send each reply. Dry-run remains on, automation and the sample rule remain off, and outbound attempts remain at zero.
+- All 95 tests passed, including PostgreSQL integration tests. Migration 003 was applied locally and preserved the two existing webhook events, their audits, and the safe controls. No controlled live approval was created.

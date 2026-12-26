@@ -79,6 +79,7 @@ def test_valid_signature_passes_only_normalized_event(monkeypatch):
     response = request("POST", content=body, headers={"X-Hub-Signature-256": sign(body)})
     assert response.status_code == 200 and response.json() == {"accepted": 1}
     assert seen[0].external_id == "101" and seen[0].text == "Python!"
+    assert seen[0].received_at is not None and seen[0].received_at.utcoffset() is not None
 
 
 @pytest.mark.parametrize(("body", "status"), [

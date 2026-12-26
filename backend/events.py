@@ -16,6 +16,7 @@ class Event:
     text: str = field(repr=False)
     media_id: str | None = None
     excluded_reason: str | None = None
+    received_at: datetime | None = None
 
 
 @dataclass

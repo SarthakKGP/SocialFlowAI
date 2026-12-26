@@ -171,7 +171,7 @@ class MetaClient:
                     return created_at
             except ValueError:
                 pass
-        raise MetaError("unexpected_response")
+        raise MetaError("invalid_comment_timestamp")
 
     def public_reply(self, comment_id: str, text: str) -> str:
         payload = self._request(
