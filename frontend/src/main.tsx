@@ -8,7 +8,8 @@ import { InboxPage } from './inbox'
 import { LeadsPage } from './leads'
 import { Overview } from './overview'
 import { Badge, Failure, Loading } from './ui'
-import { AutomationPage, PublisherPage, SettingsPage, useSystem } from './workspace'
+import { PublisherPage } from './publisher'
+import { AutomationPage, SettingsPage, useSystem } from './workspace'
 import './styles.css'
 
 const sections = [

@@ -48,7 +48,11 @@ Open `http://127.0.0.1:8010`. Copy `DASHBOARD_PASSWORD` directly from the ignore
 
 Use the exact loopback URL if the server rejects the origin. If port 8010 is occupied, stop only the previous dashboard instance. For missing review tables, run the migration command above. For stale assets, restart the dashboard without `-SkipBuild`. For a PowerShell policy that blocks local scripts, run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-Dashboard.ps1` from the project directory. This applies to the launch process only.
 
-See the [Phase 3 plan](PHASE3_PLAN.md) for scope, tests and remaining work.
+See the [Phase 3 plan](PHASE3_PLAN.md) for the dashboard foundation.
+
+## Phase 4 controlled dispatch and publishing
+
+Smart Inbox supports operator-reviewed manual delivery for the designated test customer. A separate, opt-in worker supports bounded comment replies and message inference for explicitly approved testers. Content Publisher validates and stores uploads, prepares publishing approvals, and tracks scheduled jobs and delivery outcomes. The existing PowerShell launch commands apply the additive migration and build the dashboard. See the [Phase 4 runbook](PHASE4_RUNBOOK.md) for launch, account and media checks, and approval gates for every live test. Phase 4 provider operations are covered locally with mocks. Live Phase 4 delivery and publishing remain unverified.
 
 ## Verify Meta connectivity
 

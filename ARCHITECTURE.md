@@ -17,7 +17,13 @@ Phase 2 uses separate ingestion and draft workers. The first persists the signed
 
 Phase 3 serves the React production build and same-origin API from a separate FastAPI app bound to `127.0.0.1:8010`. It reuses the operator routes with a dashboard-only dependency override. The original bearer-authenticated API and the tunnel's webhook-only app remain separate. The dashboard uses a dedicated local password and opaque, expiring in-process sessions. HttpOnly, SameSite cookies, strict loopback and origin checks, and a required write header protect browser requests. Session restart invalidation is intentional. React Query keeps fetched data in memory. No credential-bearing environment variable is exposed to Vite.
 
-The dashboard reads account-scoped conversations, lead data and aggregates from PostgreSQL. Rule editing uses the existing repository save operation and leaves edited rules disabled. Global pause restores safe controls. Migration 005 stores immutable reply text snapshots and local approval timestamps. This review table has no dispatch consumer, and the dashboard has no send, arm, publisher or inference endpoint.
+The dashboard reads account-scoped conversations, lead data and aggregates from PostgreSQL. Rule editing uses the existing repository save operation and leaves edited rules disabled. Global pause restores safe controls. Migration 005 introduced immutable reply text snapshots and local approval timestamps for the Phase 3 review workflow.
+
+Phase 4 attaches a separately gated manual sender to those review snapshots. It requires a recent approved exact digest, designated recipient, latest signed inbound message and human takeover. PostgreSQL permits at most one manual attempt per inbound event. Phase 2 delivery checks that reservation before sending an AI reply. Manual delivery appears in operator history; successful manual replies can contribute to later model context.
+
+The autonomous worker takes a PostgreSQL session lock and reserves each scoped event once. The window fixes the account, tester and media allowlists, cutoff, expiry and budgets. It uses the existing consent-aware inference path and comment keyword matcher. Manual delivery, autonomous work and approved publisher jobs observe the safe global revision. Changing that revision invalidates their pending approvals.
+
+The publishing worker advances one claimed job step at a time with PostgreSQL row locks and committed request records. It treats uncertain create or publish writes as ambiguous and does not retry them. A separate media-only FastAPI origin can expose an expiring capability for the exact approved stored asset. No browser or privileged routes are mounted there. Local uploads are stored in PostgreSQL and retained for review and history.
 
 | Component | Responsibility |
 | --- | --- |

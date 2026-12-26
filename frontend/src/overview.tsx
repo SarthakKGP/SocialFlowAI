@@ -33,6 +33,7 @@ export function Overview() {
           <div className="status-list"><div><div><strong>Global automation</strong><p>Outbound controls</p></div><Badge tone={value.automation_enabled ? 'amber' : 'neutral'}>{value.automation_enabled ? 'Enabled' : 'Disabled'}</Badge></div>
             <div><div><strong>Dry-run mode</strong><p>Reply simulation</p></div><Badge tone={value.dry_run ? 'purple' : 'amber'}>{value.dry_run ? 'On' : 'Off'}</Badge></div>
             <div><div><strong>Instagram account</strong><p>{value.last_webhook ? `Last event ${when(value.last_webhook)}` : 'No webhook activity recorded'}</p></div><Badge tone={value.account_registered ? 'green' : 'neutral'}>{value.account_registered ? 'Registered' : 'Unregistered'}</Badge></div></div>
+          <div className="status-list"><div><span>Public replies</span><strong>{value.sent_public_replies ?? '—'}</strong></div><div><span>Private DMs</span><strong>{value.sent_private_replies === undefined ? '—' : value.sent_private_replies + value.sent_dms}</strong></div></div>
           <Link className="text-link" to="/settings">System settings <ArrowRight size={15} /></Link>
         </Panel>
         <Panel title="Recent activity" action={<Instagram size={17} className="muted" />}>

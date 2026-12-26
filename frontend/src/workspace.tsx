@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, Clapperboard, Image, Instagram, Plus, Shield, Timer, Video } from 'lucide-react'
+import { Instagram, Plus, Shield } from 'lucide-react'
 import { useState } from 'react'
 import { api, when, words } from './api'
 import type { Audit, Rule, System } from './api'
@@ -54,15 +54,6 @@ function RuleEditor({ rule, close, saved }: { rule: Rule | null; close: () => vo
     <label>Private DM template<textarea rows={2} maxLength={1000} value={privateReply} onChange={e => setPrivateReply(e.target.value)} /></label>
     <p className="muted">Saving keeps the rule disabled.</p>{save.error && <Failure error={save.error} />}<div className="dialog-actions"><button className="button secondary" type="button" onClick={close}>Cancel</button><button className="button primary" disabled={save.isPending || !(publicReply.trim() || privateReply.trim())}>Save disabled rule</button></div>
   </form></Dialog>
-}
-
-export function PublisherPage() {
-  return <><Heading title="Content Publisher" detail="Phase 4 foundation. Publishing and scheduling are planned." /><div className="publisher-grid">
-    {[[Image, 'Posts'], [Clapperboard, 'Reels'], [Video, 'Stories'], [CalendarDays, 'Scheduling calendar'], [Timer, 'Publishing history']].map(([Icon, title]) => {
-      const Component = Icon as typeof Image
-      return <Panel key={String(title)} title={String(title)} action={<Component size={19} className="muted" />}><p className="muted">Available when Phase 4 is implemented.</p></Panel>
-    })}
-  </div></>
 }
 
 export function SettingsPage({ logout }: { logout: () => void }) {

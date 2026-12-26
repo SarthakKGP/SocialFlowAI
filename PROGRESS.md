@@ -6,7 +6,7 @@
 | 1 | Complete for the authorized test account | Event 5 verified signed comment delivery, scoped processing, and one successful public reply and private DM. |
 | 2 | Core complete for the authorized test account | Signed DM ingestion, stored history, Gemini drafts, one controlled live DM, consent, lead persistence and protected operator APIs. Broader acceptance items remain open. |
 | 3 | Local implementation ready for review | Responsive dashboard, smart inbox, lead browsing and export, automation studio, system settings and local reply review. |
-| 4 | Planned | Post, Reel and Story publishing and durable scheduling. |
+| 4 | Local implementation ready for review | Controlled manual DM and autonomous demo, image/Reel/Story publishing contracts, and persistent scheduling. Live verification awaits explicit approval. |
 | 5 | Planned | Activity, analytics, resilience and assignment demonstration. |
 
 ## Phase 2 completion
@@ -24,6 +24,14 @@
 - Manual reply composition and approval are local review records. Live delivery still requires the Phase 2 CLI and separate owner approvals. Lead status editing, knowledge revision management, scoring, live connection polling, and unrestricted dispatch remain outside this implementation.
 - Migration 005 added a local reply review table. All existing conversations, leads, webhook events, outbound attempts and audit rows were preserved. Gemini is off, automation is disabled, dry-run is enabled, and live dispatch is disarmed.
 - [Launch instructions](README.md#phase-3-operator-dashboard) describe the local sign-in and startup. Phase 4 publishing and scheduling are represented by a labelled interface foundation. Implementation awaits review and separate approval.
+
+## Phase 4 local implementation
+
+- Smart Inbox can prepare and review an exact manual DM for the designated tester. The guarded sender stores one attempt and records its outcome in history. The demo worker separately gates fresh comment and DM events by authorized scope, budgets and expiry.
+- Content Publisher validates uploads, previews stored media, requests publishing approval, displays scheduled content and history, and supports cancellation. The worker persists container processing and ambiguous outcomes. The isolated temporary media origin exposes approved bytes only.
+- The dashboard now shows a seven-day inbound series with computed zeroes, separates public and private replies, selects the most recent inbox conversation, and uses bounded polling.
+- Migration 006 preserved existing records. Gemini remained off, global automation disabled, dry-run enabled and live dispatch disarmed. The [Phase 4 runbook](PHASE4_RUNBOOK.md) defines separate live approval requirements. Phase 5 has not started.
+- Local verification passed 137 backend tests, 9 frontend tests, TypeScript, lint, production build, and desktop and mobile Chrome checks. Mocked video metadata covered the validation rules. Real video uploads require local `ffprobe` and account-level publishing eligibility.
 
 ## Phase 0 results
 

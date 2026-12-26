@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { InfiniteData } from '@tanstack/react-query'
 import { ArrowLeft, Check, Instagram, MessageCircle, Search, Sparkles } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, chronological, query, when, words } from './api'
 import type { Conversation, Message, Review } from './api'
@@ -9,8 +10,8 @@ import { Badge, Dialog, Empty, Failure, Heading, Loading, Pager, Panel } from '.
 const size = 25
 
 export function Messages({ items, onReviewDraft }: { items: Message[]; onReviewDraft: (id: number) => void }) {
-  return <ol className="messages" aria-label="Conversation history">{chronological(items).filter(message => message.text).map(message => <li key={`${message.event_id}-${message.direction}`} className={message.direction}>
-    <div className="message-meta"><strong>{message.direction === 'inbound' ? 'Customer' : message.status === 'sent' ? 'SocialFlow AI' : 'AI draft'}</strong><time>{when(message.recorded_at)}</time></div>
+  return <ol className="messages" aria-label="Conversation history">{chronological(items).filter(message => message.text).map(message => <li key={`${message.event_id}-${message.direction}-${message.source}`} className={message.direction}>
+    <div className="message-meta"><strong>{message.direction === 'inbound' ? 'Customer' : message.source === 'manual' ? 'Operator' : message.status === 'sent' ? 'SocialFlow AI' : 'AI draft'}</strong><time>{when(message.recorded_at)}</time></div>
     <div className="bubble">{message.text}</div>
     <div className="message-status"><Badge tone={message.status === 'sent' ? 'green' : message.direction === 'inbound' ? 'neutral' : 'purple'}>{words(message.status)}</Badge>
     {message.direction === 'outbound' && ['draft', 'dry_run'].includes(message.status) && <button className="text-link" onClick={() => onReviewDraft(message.event_id)}>Review draft</button>}</div>
@@ -22,10 +23,18 @@ export function InboxPage({ notify }: { notify: (text: string) => void }) {
   const [search, setSearch] = useState('')
   const [offset, setOffset] = useState(0)
   const id = Number(params.get('id')) || null
-  const list = useQuery({ queryKey: ['conversations', search, offset], queryFn: () => api<Conversation[]>('/conversations' + query({ q: search, limit: size, offset })) })
+  const list = useQuery({ queryKey: ['conversations', search, offset], refetchInterval: 15000, queryFn: () => api<Conversation[]>('/conversations' + query({ q: search, limit: size, offset })) })
   const selected = useQuery({ queryKey: ['conversation', id], enabled: Boolean(id), queryFn: () => api<Conversation>(`/dashboard/conversations/${id}`) })
   const select = (value: number) => setParams({ id: String(value) })
   const active = selected.data
+  const [autoSelect, setAutoSelect] = useState(!id)
+  const first = list.data?.[0]?.id
+  useEffect(() => {
+    if (autoSelect && !id && !search && first) {
+      setParams({ id: String(first) }, { replace: true })
+      setAutoSelect(false)
+    }
+  }, [autoSelect,first,id,search,setParams])
   return <><Heading title="Smart Inbox" detail="Review conversations and draft replies for your Instagram account." />
     <div className={'inbox-layout ' + (id ? 'conversation-selected' : '')}>
       <Panel title="Conversations" className="conversation-list" action={<MessageCircle size={17} className="muted" />}>
@@ -45,12 +54,16 @@ function Thread({ conversation, notify }: { conversation: Conversation; notify: 
   const qc = useQueryClient()
   const [manual, setManual] = useState('')
   const [approve, setApprove] = useState<Review | null>(null)
-  const history = useInfiniteQuery({ queryKey: ['history', id], initialPageParam: 0,
+  const [send, setSend] = useState<Review | null>(null)
+  const history = useInfiniteQuery<Message[],Error,InfiniteData<Message[],number>,[string,number],number>({ queryKey: ['history', id], initialPageParam: 0,
+    refetchInterval: query => (query.state.data?.pages.length ?? 0) <= 1 ? 15000 : false,
     queryFn: ({ pageParam }) => api<Message[]>(`/conversations/${id}/history` + query({ limit: size, offset: pageParam })),
     getNextPageParam: (page, _pages, offset) => page.length === size ? offset + size : undefined })
-  const items = [...new Map(history.data?.pages.flat().map(message => [`${message.direction}-${message.event_id}`, message])).values()]
+  const items = [...new Map(history.data?.pages.flat().map(message => [`${message.direction}-${message.event_id}-${message.source}`, message])).values()]
   const reviews = useQuery({ queryKey: ['reviews', id], queryFn: () => api<Review[]>(`/dashboard/conversations/${id}/reviews`) })
   const refresh = () => qc.invalidateQueries({ queryKey: ['reviews', id] })
+  const enabled = useQuery({ queryKey: ['manual-status'], queryFn: () => api<{ enabled: boolean }>('/dashboard/manual-status') })
+  const delivery = useMutation({ mutationFn: (review: Review) => api<{ outcome: string }>(`/dashboard/conversations/${id}/reviews/${review.id}/send`, 'POST', { digest: review.digest, confirmed: true }), onSuccess: value => { setSend(null); void refresh(); void qc.invalidateQueries({ queryKey: ['history', id] }); notify(value.outcome === 'unknown' ? 'Delivery is ambiguous. Check Instagram before taking action.' : `Delivery ${value.outcome}`) }, onError: () => { void refresh(); void qc.invalidateQueries({ queryKey: ['history', id] }) } })
   const save = useMutation({ mutationFn: (payload: object) => api(`/dashboard/conversations/${id}/reviews`, 'POST', payload), onSuccess: (_, payload) => { if ('body' in payload) setManual(''); void refresh(); notify('Reply saved for local review') } })
   const approval = useMutation({ mutationFn: (review: number) => api(`/dashboard/conversations/${id}/reviews/${review}/approve`, 'POST'), onSuccess: () => { setApprove(null); void refresh(); notify('Local review approval recorded') } })
   const controls = useMutation({ mutationFn: (payload: object) => api(`/conversations/${id}/controls`, 'PATCH', payload), onSuccess: () => { void qc.invalidateQueries({ queryKey: ['conversation', id] }); void qc.invalidateQueries({ queryKey: ['conversations'] }); notify('Conversation controls updated') } })
@@ -64,8 +77,9 @@ function Thread({ conversation, notify }: { conversation: Conversation; notify: 
     <form className="composer" onSubmit={event => { event.preventDefault(); if (manual.trim()) save.mutate({ body: manual }) }}><label htmlFor="reply">Compose a local reply</label><textarea id="reply" maxLength={1000} rows={3} placeholder="Write a reply for review…" value={manual} onChange={e => setManual(e.target.value)} /><div className="actions"><span className="muted">Approval here is for internal review.</span><button className="button primary" disabled={!manual.trim() || save.isPending}><Check size={16} /> Save for review</button></div></form>
     {save.error && <Failure error={save.error} />}
     <div className="reviews"><h3><Sparkles size={16} /> Reply reviews</h3>{reviews.isPending && <Loading />}{reviews.error && <Failure error={reviews.error} retry={reviews.refetch} />}{reviews.data?.length === 0 && <p className="muted">No replies saved for review.</p>}
-      {reviews.data?.map(review => <article className="review-row" key={review.id}><div><Badge tone="purple">{review.source === 'ai' ? 'AI draft' : 'Manual draft'}</Badge><p>{review.body}</p></div>{review.approved_at ? <Badge tone="green">Locally approved</Badge> : <button className="button secondary" onClick={() => { approval.reset(); setApprove(review) }}>Approve review</button>}</article>)}
+      {reviews.data?.map(review => <article className="review-row" key={review.id}><div><Badge tone="purple">{review.source === 'ai' ? 'AI draft' : 'Manual draft'}</Badge><p>{review.body}</p></div>{review.delivery_status ? <Badge tone={review.delivery_status === 'sent' ? 'green' : 'amber'}>{review.delivery_status === 'unknown' ? 'Ambiguous' : words(review.delivery_status)}</Badge> : review.approved_at ? <div className="actions"><Badge tone="green">Locally approved</Badge>{enabled.data?.enabled && review.source === 'manual' && <button className="button primary" disabled={!conversation.human_takeover || conversation.automation_paused} onClick={() => { delivery.reset(); setSend(review) }}>Review live send</button>}</div> : <button className="button secondary" onClick={() => { approval.reset(); setApprove(review) }}>Approve review</button>}</article>)}
     </div>
     {approve && <Dialog title="Approve local review" close={() => setApprove(null)}><p>This marks the reply reviewed in the dashboard. Live delivery requires separate approval.</p><blockquote>{approve.body}</blockquote>{approval.error && <Failure error={approval.error} />}<div className="dialog-actions"><button className="button secondary" onClick={() => setApprove(null)}>Cancel</button><button className="button primary" disabled={approval.isPending} onClick={() => approval.mutate(approve.id)}>Confirm local approval</button></div></Dialog>}
+    {send && <Dialog title="Confirm one live DM" close={() => setSend(null)}><p>Send this exact reply to the designated Instagram tester in conversation #{id}.</p><blockquote>{send.body}</blockquote>{delivery.error && <Failure error={delivery.error} />}<div className="dialog-actions"><button className="button secondary" onClick={() => setSend(null)}>Cancel</button><button className="button primary" disabled={delivery.isPending || delivery.isError} onClick={() => delivery.mutate(send)}>Send once</button></div></Dialog>}
   </Panel>
 }

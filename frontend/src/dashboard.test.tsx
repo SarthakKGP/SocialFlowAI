@@ -9,6 +9,7 @@ import type { Lead, Message, OverviewData } from './api'
 import { Messages } from './inbox'
 import { LeadsPage, LeadTable } from './leads'
 import { Overview } from './overview'
+import { PublisherPage } from './publisher'
 
 const lead: Lead = { conversation_id: 1, name: 'Synthetic Lead', email: null, phone: null, interest: 'Python', experience: null, requirements: null, status: 'new', updated_at: '2026-01-01T00:00:00Z' }
 const metrics: OverviewData = { conversations: 7, leads: 2, inbound: 25, sent_dms: 3, sent_comment_replies: 5,
@@ -92,5 +93,15 @@ describe('local operator dashboard', () => {
     expect(fetch).toHaveBeenCalledWith('/api/session/logout', expect.objectContaining({
       credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Socialflow-Dashboard': '1' },
     }))
+  })
+
+  it('shows real publisher empty states and suppresses the caption editor for Stories', async () => {
+    vi.stubGlobal('fetch',vi.fn().mockResolvedValue(json([])))
+    mount(<PublisherPage />)
+    expect(await screen.findByText('No scheduled content')).toBeVisible()
+    expect(screen.getByText('No publishing history')).toBeVisible()
+    expect(screen.getByRole('button',{name:'Validate and save draft'})).toBeDisabled()
+    await userEvent.selectOptions(screen.getByRole('combobox',{name:'Content type'}),'story')
+    expect(screen.queryByRole('textbox',{name:'Caption'})).not.toBeInTheDocument()
   })
 })

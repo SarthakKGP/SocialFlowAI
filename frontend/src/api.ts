@@ -25,10 +25,10 @@ export function query(options: Record<string, string | number>) {
 }
 
 export type Conversation = { id: number; status: string; last_inbound_at: string; automation_paused: boolean; human_takeover: boolean; lead_id: number | null; lead_name: string | null }
-export type Message = { event_id: number; direction: 'inbound' | 'outbound'; text: string | null; recorded_at: string; status: string; http_status: number | null }
+export type Message = { event_id: number; direction: 'inbound' | 'outbound'; text: string | null; recorded_at: string; status: string; http_status: number | null; source?: 'customer' | 'ai' | 'manual' }
 export type Lead = { conversation_id: number; name: string | null; email: string | null; phone: string | null; interest: string | null; experience: string | null; requirements: string | null; status: string; updated_at: string }
 export type OverviewData = {
-  conversations: number; leads: number; inbound: number; sent_dms: number; sent_comment_replies: number;
+  conversations: number; leads: number; inbound: number; sent_dms: number; sent_comment_replies: number; sent_public_replies?: number; sent_private_replies?: number;
   inference_requests: number; drafts: number; automation_enabled: boolean; dry_run: boolean;
   account_registered: boolean; last_webhook: string | null;
   activity: { event_id: number; kind: string; stamp: string }[];
@@ -43,7 +43,7 @@ export type System = {
 }
 export type Rule = { id: number; name: string; keywords: string[]; media_id: string | null; public_reply: string | null; private_reply: string | null; enabled: boolean }
 export type Audit = { id: number; operation: string; rule_name: string | null; changed_at: string }
-export type Review = { id: number; inbound_event_id: number; source: 'ai' | 'manual'; body: string; created_at: string; approved_at: string | null }
+export type Review = { id: number; inbound_event_id: number; source: 'ai' | 'manual'; body: string; created_at: string; approved_at: string | null; digest: string; delivery_status: string | null }
 
 const time = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 export const when = (date: string | null) => date ? time.format(new Date(date)) : 'No activity recorded'

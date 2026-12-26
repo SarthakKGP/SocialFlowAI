@@ -10,6 +10,8 @@ Phase 2 covers account-scoped conversation history, approved-knowledge replies, 
 
 Phase 3 adds a loopback-only operator dashboard for database-derived activity, message history, consent-gated lead browsing and CSV export, disabled keyword rule editing, control audits and local reply review. Its approvals record internal review. The existing separately approved live dispatch procedure remains outside the dashboard. The publisher interface marks scheduling and publishing as Phase 4 work.
 
+Phase 4 adds exact-message, one-attempt browser replies for the designated test customer, a separately armed autonomous test worker, and account-scoped publishing for image posts, Reels and Stories. Publishing approvals bind the media digest, caption, account and UTC schedule. Scheduled jobs record container processing, bounded polling, results and ambiguous writes. The public media origin is separate from both ingress and dashboard processes. Provider contracts and safety gates require mock verification and separate owner approval for live verification.
+
 ## Acceptance criteria
 
 | ID | Feature | Acceptance criteria |
