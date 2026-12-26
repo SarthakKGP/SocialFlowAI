@@ -27,6 +27,7 @@ def process_one(repo: Repository, account: str) -> bool:
     try:
         with repo.connect() as db:
             repo.expire_test(db)
+            repo.expire_dm(db)
             event = repo.next_event(db, account)
             if event is None:
                 return False

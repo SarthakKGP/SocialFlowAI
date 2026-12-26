@@ -90,7 +90,8 @@ class Repository:
             INSERT INTO conversations (account_id, contact_id, last_inbound_at)
             VALUES (%(account_id)s, %(actor_id)s, %(occurred_at)s)
             ON CONFLICT (account_id, contact_id) DO UPDATE
-            SET last_inbound_at = greatest(conversations.last_inbound_at, excluded.last_inbound_at)
+            SET last_inbound_at = greatest(conversations.last_inbound_at, excluded.last_inbound_at),
+                updated_at = now()
             RETURNING id
         """, event).fetchone()
         db.execute("""
@@ -105,6 +106,8 @@ class Repository:
                 approval = self.active_test(db)
                 if approval:
                     self.close_test(db, approval["id"], "controls_changed", getuser())
+                    enabled, dry_run = False, True
+                if db.execute("UPDATE conversation_approvals SET stopped_at=now() WHERE stopped_at IS NULL").rowcount:
                     enabled, dry_run = False, True
             db.execute("""
                 WITH updated AS (
@@ -203,6 +206,14 @@ class Repository:
             self.settings(db, lock=True)
             self.close_test(db, approval["id"], "expired")
 
+    def expire_dm(self, db) -> None:
+        if db.execute("""SELECT 1 FROM conversation_approvals
+                        WHERE stopped_at IS NULL AND expires_at<=clock_timestamp()""").fetchone():
+            self.settings(db,lock=True)
+            if db.execute("""UPDATE conversation_approvals SET stopped_at=now()
+                WHERE stopped_at IS NULL AND expires_at<=clock_timestamp()""").rowcount:
+                self._test_controls(db,False,"conversation_test_expired","worker")
+
     def close_test(self, db, test_id: int, reason: str, actor: str = "controlled_dispatch") -> None:
         if db.execute("""
             UPDATE controlled_live_tests SET stopped_at = clock_timestamp(), stop_reason = %s
@@ -256,8 +267,10 @@ class Repository:
     @staticmethod
     def recent_attempts(db) -> int:
         return db.execute("""
-            SELECT count(*) AS total FROM outbound_message_attempts
-            WHERE started_at >= clock_timestamp() - interval '1 minute'
+            SELECT (SELECT count(*) FROM outbound_message_attempts
+                    WHERE started_at >= clock_timestamp() - interval '1 minute')
+                 + (SELECT count(*) FROM conversation_turns
+                    WHERE dispatch_at >= clock_timestamp() - interval '1 minute') AS total
         """).fetchone()["total"]
 
     @staticmethod

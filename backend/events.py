@@ -89,7 +89,7 @@ def _message(item: dict, account: str) -> Event | str:
     recipient = numeric_id(_obj(item.get("recipient")).get("id"))
     mid = message.get("mid")
     stamp = _timestamp(item.get("timestamp"), milliseconds=True)
-    if not isinstance(mid, str) or not mid or _text(mid, 512) != mid or stamp is None:
+    if not isinstance(mid, str) or not mid or _text(mid, 512) != mid or stamp is None or stamp > datetime.now(UTC):
         return "invalid_message_id_or_timestamp"
     if not sender:
         return "missing_message_sender"

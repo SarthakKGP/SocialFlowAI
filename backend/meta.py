@@ -136,6 +136,9 @@ class MetaClient:
         return self._request("GET", path, token, params=params)
 
     def _request(self, method: str, path: str, token: str, **kwargs) -> dict:
+        return self._response(self._exchange(method,path,token,**kwargs))
+
+    def _exchange(self, method: str, path: str, token: str, **kwargs) -> httpx.Response:
         try:
             response = self.http.request(
                 method,
@@ -150,6 +153,10 @@ class MetaClient:
         except httpx.RequestError:
             raise MetaError("transport") from None
 
+        return response
+
+    @staticmethod
+    def _response(response: httpx.Response) -> dict:
         try:
             payload = response.json()
         except ValueError:
@@ -160,6 +167,16 @@ class MetaClient:
         if not isinstance(payload, dict):
             raise MetaError("unexpected_response", response.status_code)
         return payload
+
+    def conversation_reply(self, customer: str, text: str) -> tuple[str, int]:
+        if not numeric_id(customer):
+            raise MetaError("invalid_recipient")
+        response = self._exchange(
+            "POST", f"{self.settings.account_id}/messages", self.settings.access_token,
+            json={"recipient":{"id":customer},"message":{"text":text}},
+        )
+        payload = self._response(response)
+        return _response_id(payload,"message_id"),response.status_code
 
     def comment_created_at(self, comment_id: str) -> datetime:
         payload = self._get(_comment_id(comment_id), {"fields": "id,timestamp"}, self.settings.access_token)
