@@ -4,6 +4,7 @@
 .venv/
 __pycache__/
 node_modules/
+/frontend/dist/
 .pytest_cache/
 .coverage
 *.pem

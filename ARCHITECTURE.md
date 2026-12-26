@@ -15,6 +15,10 @@ FastAPI serves a local liveness endpoint independently of configuration for exte
 
 Phase 2 uses separate ingestion and draft workers. The first persists the signed message and updates conversation activity. The second claims a unique inbound event, reserves a provider budget slot and commits before inference. It checks for newer messages and operator control changes before recording a draft. The deterministic renderer uses configured facts selected by the model and falls back to human assistance. Only a separate one-event operator approval can reserve a DM attempt. Local bearer-authenticated endpoints expose account-scoped history, lead details and conversation controls.
 
+Phase 3 serves the React production build and same-origin API from a separate FastAPI app bound to `127.0.0.1:8010`. It reuses the operator routes with a dashboard-only dependency override. The original bearer-authenticated API and the tunnel's webhook-only app remain separate. The dashboard uses a dedicated local password and opaque, expiring in-process sessions. HttpOnly, SameSite cookies, strict loopback and origin checks, and a required write header protect browser requests. Session restart invalidation is intentional. React Query keeps fetched data in memory. No credential-bearing environment variable is exposed to Vite.
+
+The dashboard reads account-scoped conversations, lead data and aggregates from PostgreSQL. Rule editing uses the existing repository save operation and leaves edited rules disabled. Global pause restores safe controls. Migration 005 stores immutable reply text snapshots and local approval timestamps. This review table has no dispatch consumer, and the dashboard has no send, arm, publisher or inference endpoint.
+
 | Component | Responsibility |
 | --- | --- |
 | React dashboard | Authenticated inbox, rule and knowledge editing, lead management, publishing, scheduler, audit and controls. |

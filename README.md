@@ -33,6 +33,23 @@ Phase 2 core functionality is complete for the authorized development-mode test 
 
 The live lead test missed the learning goal. Consent requires an exact standalone phrase, and its evidence is stored in PostgreSQL without a corresponding field in the lead response. Some drafts still escalate unnecessarily. Unrestricted autonomous dispatch and delivery to non-tester accounts remain unverified. See the [Phase 2 runbook](PHASE2_RUNBOOK.md) and [acceptance traceability](TRACEABILITY.md) for scope and operating controls.
 
+## Phase 3 operator dashboard
+
+The local dashboard provides an overview, smart inbox, lead management, automation studio, settings and a Phase 4 publishing foundation. It uses the existing PostgreSQL records. Draft reviews are stored locally and live delivery remains subject to the separately approved Phase 2 procedure.
+
+Install Node.js 22.12 or newer, start PostgreSQL, and run these commands from the repository root. The first command applies additive migrations. The second installs the locked frontend dependencies, builds the bundle and starts a separate dashboard process.
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.phase1 init
+.\scripts\Start-Dashboard.ps1
+```
+
+Open `http://127.0.0.1:8010`. Copy `DASHBOARD_PASSWORD` directly from the ignored `.env.dashboard` file into the sign-in form. Use `-SkipBuild` when the frontend is already built. The dashboard needs its own terminal and the existing PostgreSQL service. Keep the ingestion worker, dedicated webhook server and Cloudflare tunnel running in their own terminals for new incoming events. The dashboard reads PostgreSQL directly through its own FastAPI process, so the existing main backend does not require a restart.
+
+Use the exact loopback URL if the server rejects the origin. If port 8010 is occupied, stop only the previous dashboard instance. For missing review tables, run the migration command above. For stale assets, restart the dashboard without `-SkipBuild`. For a PowerShell policy that blocks local scripts, run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-Dashboard.ps1` from the project directory. This applies to the launch process only.
+
+See the [Phase 3 plan](PHASE3_PLAN.md) for scope, tests and remaining work.
+
 ## Verify Meta connectivity
 
 Use your existing `.env`. On a new checkout, copy [.env.example](.env.example) to `.env` and populate it locally. The diagnostic reads the project-root file and gives process environment variables precedence.

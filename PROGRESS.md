@@ -5,7 +5,7 @@
 | 0 | Foundation delivered | Local FastAPI health, credential handling, read-only Graph diagnostic, tests and documentation. |
 | 1 | Complete for the authorized test account | Event 5 verified signed comment delivery, scoped processing, and one successful public reply and private DM. |
 | 2 | Core complete for the authorized test account | Signed DM ingestion, stored history, Gemini drafts, one controlled live DM, consent, lead persistence and protected operator APIs. Broader acceptance items remain open. |
-| 3 | Planned | Frontend inbox and lead dashboard. |
+| 3 | Local implementation ready for review | Responsive dashboard, smart inbox, lead browsing and export, automation studio, system settings and local reply review. |
 | 4 | Planned | Post, Reel and Story publishing and durable scheduling. |
 | 5 | Planned | Activity, analytics, resilience and assignment demonstration. |
 
@@ -16,7 +16,14 @@
 - Request accounting was verified in the live one-shot tests. Local quota enforcement and provider-quota handling were verified with mocks. Live provider quota exhaustion was not exercised.
 - The remaining limitations include unnecessary human escalation in some drafts, exact-phrase consent, and consent evidence available in PostgreSQL without exposure on the lead endpoint. Unrestricted autonomous dispatch and non-tester accounts remain unverified.
 - Final verification passed all 121 tests with the dedicated PostgreSQL test database and mock providers. Read-only application snapshots matched before and after the run. Gemini is off, global automation is disabled, dry-run is enabled, and no live approval is active.
-- Phase 3 is ready for planning against the existing operator API. Dashboard work requires owner approval and has not started. See the [Phase 2 runbook](PHASE2_RUNBOOK.md) and [acceptance traceability](TRACEABILITY.md).
+- The [Phase 2 runbook](PHASE2_RUNBOOK.md) and [acceptance traceability](TRACEABILITY.md) describe the controlled scope and remaining limitations.
+
+## Phase 3 local dashboard
+
+- The overview and settings read PostgreSQL and configuration through authenticated local APIs. The inbox shows ordered history, outgoing delivery status, AI drafts, pause and takeover. Leads can be searched, filtered, opened and exported. The automation studio saves rules as disabled and can pause automation globally.
+- Manual reply composition and approval are local review records. Live delivery still requires the Phase 2 CLI and separate owner approvals. Lead status editing, knowledge revision management, scoring, live connection polling, and unrestricted dispatch remain outside this implementation.
+- Migration 005 added a local reply review table. All existing conversations, leads, webhook events, outbound attempts and audit rows were preserved. Gemini is off, automation is disabled, dry-run is enabled, and live dispatch is disarmed.
+- [Launch instructions](README.md#phase-3-operator-dashboard) describe the local sign-in and startup. Phase 4 publishing and scheduling are represented by a labelled interface foundation. Implementation awaits review and separate approval.
 
 ## Phase 0 results
 

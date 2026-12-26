@@ -8,6 +8,8 @@ Phase 0 delivers health, validation, safe diagnostic output, tests, and design d
 
 Phase 2 covers account-scoped conversation history, approved-knowledge replies, consent-based lead fields, local operator controls, and one reviewed DM dispatch within 24 hours of the customer’s last eligible inbound message. Phase 2 verification is local. Live inference and message delivery each require explicit approval.
 
+Phase 3 adds a loopback-only operator dashboard for database-derived activity, message history, consent-gated lead browsing and CSV export, disabled keyword rule editing, control audits and local reply review. Its approvals record internal review. The existing separately approved live dispatch procedure remains outside the dashboard. The publisher interface marks scheduling and publishing as Phase 4 work.
+
 ## Acceptance criteria
 
 | ID | Feature | Acceptance criteria |
