@@ -3,7 +3,7 @@
 | Phase | Status | Scope |
 | --- | --- | --- |
 | 0 | Foundation delivered | Local FastAPI health, credential handling, read-only Graph diagnostic, tests and documentation. |
-| 1 | Controlled dispatch safeguards implemented | Real comment delivery and isolated dry-run passed. The first live reply test awaits explicit approval. |
+| 1 | Complete for the authorized test account | Event 5 verified signed comment delivery, scoped processing, and one successful public reply and private DM. |
 | 2 | Planned | Additional operator and handover controls, after approval. |
 | 3 | Planned | Conversation history, Gemini, knowledge, consent, leads and inbox. |
 | 4 | Planned | Post, Reel and Story publishing and durable scheduling. |
@@ -52,3 +52,9 @@ Run `.\.venv\Scripts\python.exe -m scripts.phase1 status` to confirm `dry_run=tr
 - The approved fresh comment matched `PYTHON` on the same media and was persisted as local event `2` at 11:42:48 IST. The application worker recorded `global_disabled`. One isolated worker cycle in `socialflow_test` selected `Python course`, confirmed both templates, and recorded `dry_run` with zero outbound attempts and zero HTTP calls. The temporary schema was removed.
 - The application snapshot was unchanged by the isolated run. The UTC freshness cutoff and bounded approval are now implemented. The [first controlled live test](PHASE1_RUNBOOK.md#first-controlled-live-reply-test) requires separate operator approval to arm and to send each reply. Dry-run remains on, automation and the sample rule remain off, and outbound attempts remain at zero.
 - All 95 tests passed, including PostgreSQL integration tests. Migration 003 was applied locally and preserved the two existing webhook events, their audits, and the safe controls. No controlled live approval was created.
+
+## Phase 1 completion
+
+- Event 5 passed the account, customer, media, marker and freshness checks. The worker selected `Python course`. Both separately approved outbound actions were recorded as `sent` without retries. The owner confirmed private DM receipt.
+- The approval completed and automatically disarmed. Global automation is disabled, dry-run is enabled, and no approval is active.
+- The verified scope is the authorized development-mode test account. Exact token grants and delivery for non-role accounts remain unverified. Successful HTTP status codes are absent from the outbound audit, and the worker audit retains `awaiting_approval` after dispatch. Use the outbound records for delivery outcomes.

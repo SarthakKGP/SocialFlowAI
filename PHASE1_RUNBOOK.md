@@ -76,7 +76,11 @@ Use the HTTPS URL printed by Cloudflare. Temporary tunnel URLs can change every 
 
 Diagnostics are JSON lines in the webhook and worker consoles. If no receipt line appears, check the tunnel and Meta delivery status first. The dashboard sample does not establish account-level subscription or real comment delivery. Verify those separately before testing writes.
 
-## First controlled live reply test
+## Controlled live reply test
+
+The initial real test is complete. Local event `5` recorded one public reply and one private DM, both `sent` without retries. The owner confirmed DM receipt. The approval completed and disarmed. Any new test requires a new scoped approval and a fresh comment.
+
+Use the outbound audit to confirm the send result. A successful response's exact HTTP status is currently absent, and the worker audit retains `awaiting_approval` after dispatch. Live results apply to the authorized development-mode account. Exact token grants and non-role delivery remain unverified.
 
 1. Leave automation off and dry-run on while restarting. Stop the existing webhook Uvicorn process and worker with Ctrl+C in their own terminals. Start PostgreSQL if needed using the [restart commands](PROGRESS.md#restart-the-four-services), then apply the migration and check status from the repository root:
 
