@@ -4,6 +4,9 @@ import re
 import unicodedata
 from datetime import UTC, datetime, timedelta
 
+import psycopg
+
+from backend.diagnostics import emit
 from backend.meta import MetaClient, MetaError
 from backend.repository import Repository
 
@@ -20,17 +23,29 @@ def matches_keywords(text: str, keywords: list[str]) -> bool:
 
 
 def process_one(repo: Repository, account: str) -> bool:
-    with repo.connect() as db:
-        event = repo.next_event(db, account)
-        if event is None:
-            return False
-        if event["kind"] == "message":
-            repo.record_message(db, event)
-            repo.complete_event(db, event["id"], "inbound_recorded")
-            return True
-        outcome, rule_id = _evaluate(repo, db, event)
-        repo.complete_event(db, event["id"], outcome, rule_id)
-        return True
+    metadata = {}
+    try:
+        with repo.connect() as db:
+            event = repo.next_event(db, account)
+            if event is None:
+                return False
+            kind = "message" if event["kind"] == "message" else "comment"
+            metadata = {"event_id": event["id"], "event_type": kind}
+            if kind == "message":
+                repo.record_message(db, event)
+                outcome, rule_id = "inbound_recorded", None
+            else:
+                outcome, rule_id = _evaluate(repo, db, event)
+            repo.complete_event(db, event["id"], outcome, rule_id)
+    except psycopg.Error:
+        emit("webhook_worker", **metadata, outcome="failed", reason="database_error")
+        raise
+    safe_outcome = outcome if outcome in {
+        "inbound_recorded", "self_comment", "nested_comment", "unsupported_media", "missing_media",
+        "global_disabled", "rule_disabled", "no_match", "dry_run", "awaiting_approval",
+    } else "unknown"
+    emit("webhook_worker", **metadata, outcome=safe_outcome)
+    return True
 
 
 def _evaluate(repo, db, event: dict) -> tuple[str, int | None]:

@@ -58,6 +58,24 @@ cloudflared tunnel --url http://127.0.0.1:8001
 
 Use the HTTPS URL printed by Cloudflare. Temporary tunnel URLs can change every restart. Update and reverify the Meta callback if it changes. Keep cloudflared and Uvicorn at their normal log levels and keep access logs off for callback request URLs. [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
 
+## Repeat the Meta dashboard comment sample
+
+1. Restart PostgreSQL if needed, then start the webhook-only Uvicorn app, worker, and Quick Tunnel using the [four-service restart commands](PROGRESS.md#restart-the-four-services). Keep their terminals open.
+2. Set the Meta callback to `https://<new-tunnel-host>/api/webhooks/instagram` under **Use cases → Manage messaging & content on Instagram → Customize → API setup with Unified login → Configure webhooks**. Use the existing local verification token and click **Verify and save**.
+3. Run `.\.venv\Scripts\python.exe -m scripts.phase1 status` and confirm `dry_run=true` and `automation_enabled=false`. Leave the sample rule disabled.
+4. In the dashboard, open **Test** for the `comments` field, select **v27.0**, and click **Send to server** once. Match the console lines by their internally generated `request_id` and UTC timestamps. Inspect the worker terminal and run `status` again for committed database outcomes.
+
+| Diagnostic | How to read it |
+| --- | --- |
+| `webhook_received` | The POST reached the webhook handler. |
+| `webhook_signature` | `valid` means the raw-body signature matched. `invalid` identifies a missing or invalid header or a digest mismatch. `not_checked` gives the pre-validation failure reason. |
+| `webhook_rejected` | A signature-valid request had invalid JSON or an invalid envelope. |
+| `webhook_classified` | Counts event types and matching or mismatching account entries. The `ignored` counts explain why records were skipped. `account_id_mismatch` with zero candidates confirms that the sample was filtered before persistence. Counts with no observations are omitted. |
+| `webhook_persistence` | `committed` shows inserted rows and how many candidates were duplicates. `duplicates_only` means all candidates already existed. `not_attempted` means there were no candidates. `failed` means storage did not confirm a commit. |
+| `webhook_worker` | Reports a local database event number, event type, and outcome after commit. For a stored, otherwise eligible comment with automation off, expect `global_disabled`. Filtered samples produce no worker outcome. A failed worker transaction reports a sanitized database error category. |
+
+Diagnostics are JSON lines in the webhook and worker consoles. If no receipt line appears, check the tunnel and Meta delivery status first. The dashboard sample does not establish account-level subscription or real comment delivery. Verify those separately before testing writes.
+
 ## Live verification procedure
 
 1. Use the authorized public professional test account and the designated, consenting test customer account. Give both accounts the necessary Meta role and accept relevant invitations where the dashboard requires them. Use a pre-existing test post or Reel on the professional account. If it has no media, pause for an approved test fixture.

@@ -41,4 +41,25 @@ The live diagnostic issued two read-only Graph requests.
 - Created the verification token in the ignored `.env` without outputting its value. The sample rule and global automation remain off, and dry-run remains on.
 - Applied `001_phase1.sql` and `002_control_audit.sql` to the local application database. Ran the complete suite against a separate local database with per-test schemas. All 71 tests passed, including 20 PostgreSQL integration cases, and `pip check` reported no broken requirements. The test suite mocked every outbound Graph request.
 - Loopback Uvicorn smoke checks returned HTTP 200 for the main health route. The webhook-only origin returned the test challenge, verified a signed fixture, and returned 404 for health and docs. The smoke harness initially timed out waiting for Uvicorn to listen. A startup retry covering connection timeouts passed.
-- `cloudflared` was not available on PATH. Phase 1 stops at the manual Meta setup and approval gate. No Cloudflare tunnel was started and no live Meta callback, subscription, event delivery or write was attempted.
+- At the implementation checkpoint, `cloudflared` was unavailable on PATH. Live configuration was deferred to the manual test.
+
+### Manual webhook verification on December 25, 2026
+
+| Check | Result |
+| --- | --- |
+| Cloudflare and callback | The tunnel was established and the public webhook endpoint was reachable. The project owner confirmed that Meta verified the callback. |
+| Dashboard sample | The project owner selected **Send to server** for the v27.0 `comments` field. The sample text was “This is an example.” Receipt by the webhook server and signature validation remain inconclusive. |
+| Local server and tunnel evidence | The webhook origin was listening on loopback port 8001 with access logging disabled. Cloudflare counters showed four requests, two HTTP 200 responses, and two tunnel request errors in aggregate. The counters could not identify the sample or its response. |
+| PostgreSQL and worker | A read-only check at 22:26 IST found zero rows in `webhook_events`, `automation_executions`, and `outbound_message_attempts`. The worker process was present. PostgreSQL logged no `ERROR`, `FATAL`, or `PANIC` entries since worker startup. |
+| Remaining verification | The handler can acknowledge a valid signed envelope with zero accepted events if the envelope's account ID is outside the configured business account. A synthetic account ID is one possible explanation that still needs investigation. Account-level subscription and actual comment delivery remain unverified. |
+| Controls | Dry-run was enabled and global automation was disabled. The inspection performed no external writes. |
+
+The [restart instructions](PROGRESS.md#restart-the-four-services) cover PostgreSQL, the webhook-only server, the worker, and Cloudflare, including updating and reverifying the callback when the tunnel hostname changes.
+
+### Webhook diagnostics on December 26, 2026
+
+- Added structured console events for receipt, signature verification, payload classification, account matching, ignored reasons, and persistence results. The receipt identifier is generated locally. Classification runs after signature validation and reports only fixed categories and aggregate counts. Duplicate counts come from the database insert result.
+- Worker diagnostics report the local database event number and the audited outcome after commit. Database failures produce a sanitized outcome. Signature checks, authorized account filtering, and delivery behavior retain their existing rules.
+- A read-only PostgreSQL check confirmed both migrations and the registered test business, with an empty queue, no execution or outbound rows, dry-run enabled, and global automation and the sample rule disabled. Webhook and Meta configuration validated locally.
+- `scripts.phase1 worker --once` completed successfully and found no pending work. `python -m pytest -q` passed all 76 tests with `TEST_DATABASE_URL` pointed at the dedicated local test database, including 21 PostgreSQL integration cases. `python -m pip check` found no broken dependencies.
+- The [diagnostic runbook](PHASE1_RUNBOOK.md#repeat-the-meta-dashboard-comment-sample) records how to repeat the dashboard test. A fresh Meta sample, account-level subscription, and real comment delivery remain pending. No external API writes were performed.

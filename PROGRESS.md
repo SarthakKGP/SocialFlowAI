@@ -3,7 +3,7 @@
 | Phase | Status | Scope |
 | --- | --- | --- |
 | 0 | Foundation delivered | Local FastAPI health, credential handling, read-only Graph diagnostic, tests and documentation. |
-| 1 | Local implementation delivered, live verification pending | Signed webhook ingress, PostgreSQL persistence, keyword and dispatch controls, disabled sample rule, and a manual Meta and tunnel runbook. |
+| 1 | Meta callback verified, event delivery pending | Signed webhook ingress, PostgreSQL persistence, keyword worker, and dispatch controls. The dashboard sample still needs end-to-end verification. |
 | 2 | Planned | Additional operator and handover controls, after approval. |
 | 3 | Planned | Conversation history, Gemini, knowledge, consent, leads and inbox. |
 | 4 | Planned | Post, Reel and Story publishing and durable scheduling. |
@@ -18,11 +18,29 @@
 - Development mode remains in use. App Review and business verification are pending per the project owner's setup.
 - The Phase 0 foundation remains available.
 
-## Phase 1 live gates
+## Phase 1 handoff for December 25, 2026
 
 - All 71 tests passed, including 20 PostgreSQL integration cases. Local HTTP smoke checks passed for the health route and the webhook-only origin using a synthetic signed request.
-- Both migrations were applied to the local PostgreSQL 18.7 application database. The application database has no events or outbound attempts, and safe defaults are active.
-- Local webhook verification token generated directly into the ignored environment file.
-- Manual App Secret setup, cloudflared installation, Meta callback configuration, and explicit approval for the account subscription and any reply remain before live verification.
-- The authorized business account was empty at the Phase 0 check. Testing comment delivery requires existing test media or separate approval for a fixture.
-- Meta comment/message tokens and app-level delivery remain unverified. The development app stays unpublished.
+- The Cloudflare Quick Tunnel was established, the public webhook endpoint was reachable, and Meta verified the callback in the dashboard.
+- The dashboard sent the v27.0 `comments` sample, “This is an example.” Receipt by the webhook server and signature validation remain inconclusive. At the 22:26 IST inspection, PostgreSQL `webhook_events` was empty, and there were no worker executions or outbound attempts.
+- Investigate whether the dashboard sample used a synthetic account ID that the webhook filtered out. Account-level subscription, actual commenting and messaging token grants, and delivery of a real comment remain unverified. Real-comment testing needs existing test media or separate approval for a fixture.
+- Dry-run remains enabled, global automation remains disabled, and the sample rule remains disabled. The development app stays unpublished.
+
+### Restart the four services
+
+From `C:\Coding\SocialFlowAI`, run the commands in order. Start PostgreSQL if it is stopped, then keep the webhook server, worker, and tunnel running in separate PowerShell terminals.
+
+```powershell
+.\.venv\postgres-local\compact\bin\pg_ctl.exe start -D .\.venv\postgres-local\data -l .\.venv\postgres-local\postgres.log -o "-h 127.0.0.1 -p 55432" -w
+.\.venv\Scripts\python.exe -m uvicorn backend.webhooks:app --host 127.0.0.1 --port 8001 --no-access-log
+.\.venv\Scripts\python.exe -m scripts.phase1 worker
+cloudflared tunnel --url http://127.0.0.1:8001
+```
+
+Copy the new HTTPS hostname printed by `cloudflared`. In the Meta App Dashboard, go to **Use cases → Manage messaging & content on Instagram → Customize → API setup with Unified login → Configure webhooks**. Set the callback to `https://<new-tunnel-host>/api/webhooks/instagram`, enter the existing `META_WEBHOOK_VERIFY_TOKEN` value directly from the local `.env`, and click **Verify and save**. A restarted Quick Tunnel can have a different hostname. Keep access logging disabled so the verification token stays out of request logs.
+
+Run `.\.venv\Scripts\python.exe -m scripts.phase1 status` to confirm `dry_run=true` and `automation_enabled=false` before testing. The [Phase 1 runbook](PHASE1_RUNBOOK.md) covers the remaining approval steps.
+
+### December 26 diagnostic follow-up
+
+Structured webhook and worker diagnostics are implemented. All 76 tests passed, including 21 PostgreSQL integration cases. The local database and worker are ready, with dry-run on, automation off, and an empty inbox. Repeat the dashboard sample using the [diagnostic runbook](PHASE1_RUNBOOK.md#repeat-the-meta-dashboard-comment-sample) and use the logs to confirm signature validation, account filtering, and any persistence outcome. Account-level subscription and real comment delivery still need verification. Any subscription change requires explicit approval.

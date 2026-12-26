@@ -57,7 +57,7 @@ def enable(repo, *, dry_run=True, rate=2):
     repo.set_controls(True, dry_run, rate)
 
 
-def test_signed_webhook_commits_before_ack_and_replay_deduplicates(repo, monkeypatch):
+def test_signed_webhook_commits_before_ack_and_replay_deduplicates(repo, monkeypatch, capsys):
     import backend.webhooks as webhook_module
 
     monkeypatch.setattr(webhook_module, "_persist", repo.record_events)
@@ -86,6 +86,34 @@ def test_signed_webhook_commits_before_ack_and_replay_deduplicates(repo, monkeyp
     assert not process_one(repo, BUSINESS)
     repo.initialize(BUSINESS)
     assert repo.activity(BUSINESS)["events"][0]["outcome"] == "global_disabled"
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    persistence = [record for record in records if record["event"] == "webhook_persistence"]
+    assert [(record["outcome"], record["accepted"], record["duplicates"]) for record in persistence] == [
+        ("committed", 1, 0), ("duplicates_only", 0, 1),
+    ]
+    outcomes = [record for record in records if record["event"] == "webhook_worker"]
+    assert len(outcomes) == 1
+    assert outcomes[0]["event_type"] == "comment"
+    assert outcomes[0]["outcome"] == "global_disabled"
+    assert outcomes[0]["event_id"] == repo.activity(BUSINESS)["events"][0]["id"]
+
+
+def test_worker_does_not_log_success_when_transaction_rolls_back(repo, monkeypatch, capsys):
+    assert repo.record_events([comment(text="synthetic-private-worker-text")]) == 1
+
+    def fail(*_args):
+        raise psycopg.OperationalError("synthetic-private-worker-error")
+
+    monkeypatch.setattr(repo, "complete_event", fail)
+    with pytest.raises(psycopg.OperationalError):
+        process_one(repo, BUSINESS)
+    output = capsys.readouterr().out
+    record = json.loads(output)
+    assert record["event"] == "webhook_worker"
+    assert record["outcome"] == "failed"
+    assert record["reason"] == "database_error"
+    assert "synthetic-private-worker-" not in output
+    assert repo.activity(BUSINESS)["events"][0]["processed"] is False
 
 
 @pytest.mark.parametrize(("state", "event", "outcome"), [

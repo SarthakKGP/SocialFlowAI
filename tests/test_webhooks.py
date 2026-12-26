@@ -136,3 +136,88 @@ def test_graph_reference_comment_id_and_message_change():
     events = parse_events(payload, "100")
     assert [event.external_id for event in events] == ["101", "m1"]
     assert events[0].excluded_reason == "self_comment"
+
+
+def post_signed(payload):
+    body = json.dumps(payload).encode()
+    return request("POST", content=body, headers={"X-Hub-Signature-256": sign(body)})
+
+
+def read_diagnostics(capsys):
+    return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+
+
+def test_signed_synthetic_account_is_logged_and_never_enqueued(monkeypatch, capsys):
+    def fail(_events):
+        pytest.fail("Unapproved account reached storage")
+
+    monkeypatch.setattr("backend.webhooks._persist", fail)
+    payload = envelope()
+    payload["entry"][0]["id"] = "999876543210"
+    value = payload["entry"][0]["changes"][0]["value"]
+    value["text"] = "private fixture content"
+    value["from"]["username"] = "private-fixture-user"
+    signature = sign(json.dumps(payload).encode())
+    assert post_signed(payload).json() == {"accepted": 0}
+    records = read_diagnostics(capsys)
+    assert [record["event"] for record in records] == [
+        "webhook_received", "webhook_signature", "webhook_classified", "webhook_persistence",
+    ]
+    assert len({record["request_id"] for record in records}) == 1
+    assert records[1]["outcome"] == "valid"
+    assert records[2]["event_types"] == {"comment": 1}
+    assert records[2]["accounts"] == {"mismatch": 1}
+    assert records[2]["ignored"] == {"account_id_mismatch": 1}
+    assert records[3]["outcome"] == "not_attempted"
+    for secret in (SECRET, VERIFY, signature, "999876543210", "private fixture content", "private-fixture-user"):
+        assert secret not in json.dumps(records)
+
+
+def test_signature_failure_logs_no_event_metadata(capsys):
+    body = json.dumps(envelope()).encode()
+    for headers, reason in (
+        ({}, "missing_signature_header"),
+        ({"X-Hub-Signature-256": sign(body + b" ")}, "digest_mismatch"),
+        ({"X-Hub-Signature-256": "private-invalid-header"}, "invalid_signature_header"),
+    ):
+        response = request("POST", content=body, headers=headers)
+        assert response.status_code == 403
+        records = read_diagnostics(capsys)
+        assert [record["event"] for record in records] == ["webhook_received", "webhook_signature"]
+        assert records[1]["outcome"] == "invalid"
+        assert records[1]["reason"] == reason
+        assert "private-invalid-header" not in json.dumps(records)
+
+
+def test_mixed_batch_logs_only_allowlisted_types_and_ignored_reasons(monkeypatch, capsys):
+    monkeypatch.setattr("backend.webhooks._persist", lambda events: len(events) - 1)
+    payload = envelope()
+    changes = payload["entry"][0]["changes"]
+    changes.extend([
+        changes[0],
+        {"field": "arbitrary-secret-field"},
+        {"field": "comments", "value": {}},
+        {"field": "messages", "value": {}},
+    ])
+    assert post_signed(payload).json() == {"accepted": 1}
+    records = read_diagnostics(capsys)
+    assert records[2]["accounts"] == {"match": 1}
+    assert records[2]["event_types"] == {"comment": 3, "unsupported": 1, "message": 1}
+    assert records[2]["ignored"] == {
+        "unsupported_field": 1, "missing_comment_or_author_id": 1, "invalid_message_id_or_timestamp": 1,
+    }
+    assert records[3]["outcome"] == "committed"
+    assert records[3]["accepted"] == records[3]["duplicates"] == 1
+    assert "arbitrary-secret-field" not in json.dumps(records)
+
+
+def test_storage_failure_diagnostic_omits_exception_details(monkeypatch, capsys):
+    def persist(_events):
+        raise psycopg.OperationalError("sensitive-database-details")
+
+    monkeypatch.setattr("backend.webhooks._persist", persist)
+    assert post_signed(envelope()).status_code == 503
+    records = read_diagnostics(capsys)
+    assert records[-1]["outcome"] == "failed"
+    assert records[-1]["reason"] == "storage_unavailable"
+    assert "sensitive-database-details" not in json.dumps(records)
