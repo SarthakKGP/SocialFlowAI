@@ -96,7 +96,7 @@ def test_dashboard_metrics_history_search_and_lead_fields(repo, dashboard_client
             result = response.json()
             assert [result[key] for key in ("conversations", "leads", "inbound", "sent_dms", "inference_requests", "drafts")] == [2, 1, 3, 0, 1, 1]
             assert result["sent_comment_replies"] == 0
-            assert sum(day["count"] for day in result["inbound_series"]) == 3
+            assert len(result["inbound_series"]) == 7 and sum(day["count"] for day in result["inbound_series"]) == 3
             conversations = (await client.get("/api/conversations?q=Taylor")).json()
             assert len(conversations) == 1 and conversations[0]["lead_name"] == "Taylor"
             cid = conversations[0]["id"]
@@ -149,6 +149,228 @@ def test_dashboard_local_review_rules_and_pause_never_enable_sends(repo, dashboa
     with repo.connect() as db:
         assert db.execute("SELECT count(*) AS n FROM conversation_approvals").fetchone()["n"] == 0
         assert db.execute("SELECT count(*) AS n FROM conversation_turns WHERE dispatch_at IS NOT NULL").fetchone()["n"] == 0
+
+
+def _manual_review(repo, event, *, approved=True):
+    with repo.connect() as db:
+        cid=db.execute("SELECT conversation_id FROM messages WHERE event_id=%s",(event,)).fetchone()["conversation_id"]
+        db.execute("UPDATE conversations SET human_takeover=true WHERE id=%s",(cid,))
+        record=db.execute("""INSERT INTO dashboard_reply_reviews(conversation_id,inbound_event_id,source,body,
+                           approved_at,approved_by,approved_controls_revision)
+                           SELECT %s,%s,'manual','Reviewed text',CASE WHEN %s THEN now() END,
+                           CASE WHEN %s THEN 'fixture' END,updated_at FROM application_settings RETURNING id""",
+                          (cid,event,approved,approved)).fetchone()
+    return cid,record["id"]
+
+
+@pytest.mark.parametrize("ambiguous",[False,True])
+def test_manual_delivery_exact_digest_scope_once_and_history(repo,dashboard_client,ambiguous):
+    from backend.manual_delivery import fingerprint,send_review
+
+    event=inbound(repo,"manual-fixture","Hello")
+    cid,review=_manual_review(repo,event)
+    requests=[]
+
+    def respond(request):
+        requests.append(request)
+        assert json.loads(request.content)=={"recipient":{"id":CUSTOMER},"message":{"text":"Reviewed text"}}
+        if ambiguous:
+            raise httpx.ReadTimeout("fixture timeout",request=request)
+        return httpx.Response(200,json={"message_id":"fixture-message-id"})
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as transport:
+        client=MetaClient(MetaSettings(BUSINESS,"fixture"),transport)
+        assert send_review(repo,client,BUSINESS,"900",cid,review,fingerprint("Reviewed text"))=="ineligible"
+        assert send_review(repo,client,BUSINESS,CUSTOMER,cid,review,fingerprint("Wrong text"))=="ineligible"
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            results=list(workers.map(lambda _:send_review(repo,client,BUSINESS,CUSTOMER,cid,review,fingerprint("Reviewed text")),range(2)))
+        assert sorted(results)==["already_attempted","unknown" if ambiguous else "sent"]
+    assert len(requests)==1
+    connect,login,origin=dashboard_client
+
+    async def verify():
+        async with connect() as browser:
+            assert (await browser.post(f"/api/dashboard/conversations/{cid}/reviews/{review}/send",headers=origin,json={"digest":fingerprint("Reviewed text"),"confirmed":True})).status_code==401
+            await login(browser)
+            history=(await browser.get(f"/api/conversations/{cid}/history")).json()
+            assert any(x["source"]=="manual" and x["status"]==("unknown" if ambiguous else "sent") for x in history)
+    asyncio.run(verify())
+
+
+def test_manual_ineligible_on_pause_expiry_and_new_message(repo):
+    from backend.manual_delivery import fingerprint,send_review
+    event=inbound(repo,"expired-manual","Hello",age=86401)
+    cid,review=_manual_review(repo,event)
+    with httpx.Client(transport=httpx.MockTransport(lambda _:pytest.fail("unexpected call"))) as transport:
+        client=MetaClient(MetaSettings(BUSINESS,"fixture"),transport)
+        assert send_review(repo,client,BUSINESS,CUSTOMER,cid,review,fingerprint("Reviewed text"))=="ineligible"
+        event=inbound(repo,"fresh-manual","Hello again")
+        cid,review=_manual_review(repo,event)
+        with repo.connect() as db:
+            db.execute("UPDATE conversations SET automation_paused=true WHERE id=%s",(cid,))
+        assert send_review(repo,client,BUSINESS,CUSTOMER,cid,review,fingerprint("Reviewed text"))=="ineligible"
+        with repo.connect() as db:
+            db.execute("UPDATE conversations SET automation_paused=false WHERE id=%s",(cid,))
+        inbound(repo,"newer-manual","Superseding message")
+        assert send_review(repo,client,BUSINESS,CUSTOMER,cid,review,fingerprint("Reviewed text"))=="ineligible"
+
+
+def _publishing_job(repo,kind="image",mime="image/jpeg"):
+    import hashlib
+    from backend.publishing import exact_job
+    content=b"controlled test bytes"
+    with repo.connect() as db:
+        row=db.execute("""INSERT INTO publishing_jobs(account_id,kind,mime,media,media_sha256,caption,state,scheduled_at)
+                          VALUES (%s,%s,%s,%s,%s,%s,'scheduled',clock_timestamp()) RETURNING *""",
+                       (BUSINESS,kind,mime,content,hashlib.sha256(content).hexdigest(),"" if kind=="story" else "Fixture caption")).fetchone()
+    return row["id"],exact_job(row)
+
+
+@pytest.mark.parametrize("kind,mime,media_type,url_field",[("image","image/jpeg",None,"image_url"),("reel","video/mp4","REELS","video_url"),("story","image/jpeg","STORIES","image_url")])
+def test_publisher_persists_claims_and_publishes_once(repo,kind,mime,media_type,url_field):
+    from backend.publishing import approve_job,cycle
+    job,digest=_publishing_job(repo,kind,mime)
+    assert not approve_job(repo,BUSINESS,job,"bad",stories=True)
+    if kind=="story":
+        assert not approve_job(repo,BUSINESS,job,digest)
+    assert approve_job(repo,BUSINESS,job,digest,stories=True)
+    calls=[]
+
+    def respond(request):
+        calls.append(request.method+" "+request.url.path)
+        if request.url.path.endswith("/media"):
+            payload=json.loads(request.content)
+            assert payload.get("media_type")==media_type and payload[url_field].startswith("https://fixture.example/media/")
+            assert ("caption" in payload)==(kind!="story")
+            return httpx.Response(200,json={"id":"601"})
+        if request.url.path.endswith("/601"):
+            assert request.url.params["fields"]=="status_code"
+            return httpx.Response(200,json={"status_code":"IN_PROGRESS" if len(calls)==2 else "FINISHED"})
+        assert json.loads(request.content)=={"creation_id":"601"}
+        return httpx.Response(200,json={"id":"602"})
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as transport:
+        def worker(_):
+            return cycle(Repository(repo._dsn),MetaClient(MetaSettings(BUSINESS,"fixture"),transport),"https://fixture.example","x"*32,poll_seconds=0)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results=list(pool.map(worker,range(2)))
+        assert "processing" in results
+        for _ in range(5):
+            worker(0)
+    assert sum(path.endswith("/media") for path in calls)==1
+    assert sum(path.endswith("/media_publish") for path in calls)==1
+    with repo.connect() as db:
+        saved=db.execute("SELECT state,http_status,published_id FROM publishing_jobs WHERE id=%s",(job,)).fetchone()
+    assert saved=={"state":"published","http_status":200,"published_id":"602"}
+
+
+def test_publisher_stale_approval_and_ambiguous_creation_are_terminal(repo):
+    from backend.publishing import approve_job,cycle
+    expired,digest=_publishing_job(repo)
+    assert approve_job(repo,BUSINESS,expired,digest)
+    with repo.connect() as db:
+        db.execute("UPDATE publishing_jobs SET expires_at=now()-interval '1 second' WHERE id=%s",(expired,))
+    job,digest=_publishing_job(repo)
+    assert approve_job(repo,BUSINESS,job,digest)
+    requests=[]
+
+    def timeout(request):
+        requests.append(request)
+        raise httpx.ReadTimeout("fixture",request=request)
+
+    with httpx.Client(transport=httpx.MockTransport(timeout)) as transport:
+        client=MetaClient(MetaSettings(BUSINESS,"fixture"),transport)
+        assert cycle(repo,client,"https://fixture.example","x"*32)=="ambiguous"
+        assert cycle(repo,client,"https://fixture.example","x"*32) is None
+    assert len(requests)==1
+    with repo.connect() as db:
+        assert [r["state"] for r in db.execute("SELECT state FROM publishing_jobs ORDER BY id")]==["expired","ambiguous"]
+
+
+def test_autonomous_scope_takeover_and_budget(repo):
+    from backend.autonomous import arm,cycle
+    inbound(repo,"before-demo","Old inbound")
+    window=arm(repo,BUSINESS,[CUSTOMER],[MEDIA],10,1,3)
+    inbound(repo,"other-customer","Ignore this account contact",customer="900")
+    event=inbound(repo,"after-demo","How long?")
+    fake=FakeAI()
+    calls=[]
+
+    def respond(request):
+        calls.append(request)
+        return httpx.Response(200,json={"message_id":"fixture-auto-dm"})
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as transport:
+        client=MetaClient(MetaSettings(BUSINESS,"fixture"),transport)
+        assert cycle(repo,client,ai_settings(),fake)=="sent"
+        assert cycle(repo,client,ai_settings(),fake) is None
+    assert len(fake.context)==len(calls)==1
+    with repo.connect() as db:
+        assert db.execute("SELECT status FROM conversation_turns WHERE event_id=%s",(event,)).fetchone()["status"]=="sent"
+        assert db.execute("SELECT stopped_at FROM autonomous_windows WHERE id=%s",(window["id"],)).fetchone()["stopped_at"]
+        assert repo.settings(db)["dry_run"] and not repo.settings(db)["automation_enabled"]
+
+
+def test_demo_human_takeover_and_post_cutoff_comments(repo):
+    from backend.autonomous import arm,cycle
+    assert repo.set_rule_enabled(BUSINESS,SAMPLE_RULE,True)
+    window=arm(repo,BUSINESS,[CUSTOMER],[MEDIA],10,2,3)
+    event=inbound(repo,"auto-paused","Help with Python")
+    with repo.connect() as db:
+        db.execute("UPDATE conversations SET human_takeover=true")
+    mock=FakeAI()
+    requests=[]
+
+    def respond(request):
+        requests.append(request)
+        if request.method=="GET":
+            return httpx.Response(200,json={"id":"888","timestamp":datetime.now(UTC).isoformat()})
+        return httpx.Response(200,json={"id":"fixture-public","message_id":"fixture-private"})
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as transport:
+        client=MetaClient(MetaSettings(BUSINESS,"fixture"),transport)
+        assert cycle(repo,client,ai_settings(),mock)=="skipped"
+        assert not mock.context and not requests
+        assert turn(repo,event)["reason"]=="conversation_paused"
+        with repo.connect() as db:
+            db.execute("UPDATE conversations SET human_takeover=false")
+        assert repo.record_events([Event(BUSINESS,"comment","888",CUSTOMER,datetime.now(UTC),"PYTHON",MEDIA)])==1
+        assert process_one(repo,BUSINESS)
+        assert cycle(repo,client,ai_settings(),mock)=="sent"
+        assert cycle(repo,client,ai_settings(),mock) is None
+    assert [r.method for r in requests]==["GET","POST","POST"]
+    with repo.connect() as db:
+        assert db.execute("SELECT outbound_used FROM autonomous_windows WHERE id=%s",(window["id"],)).fetchone()["outbound_used"]==2
+
+
+def test_media_origin_restricts_path_signature_and_processing_state(repo,monkeypatch):
+    from backend import media_origin
+    from backend.publishing import approve_job,signed_media
+    job,digest=_publishing_job(repo)
+    assert approve_job(repo,BUSINESS,job,digest)
+    secret="fixture-secret"*3
+    monkeypatch.setattr(media_origin,"env_reader",lambda:lambda _:secret)
+    monkeypatch.setattr(media_origin,"database_url",lambda:repo._dsn)
+    with repo.connect() as db:
+        expire=int(db.execute("SELECT extract(epoch FROM expires_at) AS epoch FROM publishing_jobs WHERE id=%s",(job,)).fetchone()["epoch"])
+    path=f"/media/{job}/{expire}/{signed_media(job,expire,secret)}"
+
+    async def verify():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=media_origin.app),base_url="https://fixture.example") as browser:
+            assert (await browser.get("/api/leads")).status_code==404
+            assert (await browser.get(path)).status_code==404
+            with repo.connect() as db:
+                db.execute("UPDATE publishing_jobs SET state='processing' WHERE id=%s",(job,))
+            response=await browser.get(path)
+            assert response.status_code==200 and response.content==b"controlled test bytes"
+            assert response.headers["cache-control"]=="no-store"
+            partial=await browser.get(path,headers={"Range":"bytes=0-3"})
+            assert partial.status_code==206 and partial.content==b"cont"
+            assert (await browser.head(path)).headers["content-length"]==str(len(response.content))
+            assert (await browser.get(path[:-1]+"z")).status_code==404
+            repo.set_controls(False,True,None)
+            assert (await browser.get(path)).status_code==404
+    asyncio.run(verify())
 
 
 @pytest.fixture

@@ -40,9 +40,12 @@ def _context(db, row, settings, consent):
             FROM conversation_turns t JOIN messages m USING(event_id)
             WHERE m.conversation_id=%s AND (m.occurred_at,m.event_id)<(%s,%s)
               AND t.status IN ('sent','dry_run') AND t.reply IS NOT NULL
+            UNION ALL
+            SELECT 'assistant',r.body,a.finished_at,m.event_id FROM manual_dm_attempts a
+            JOIN dashboard_reply_reviews r ON r.id=a.review_id JOIN messages m ON m.event_id=a.inbound_event_id
+            WHERE m.conversation_id=%s AND (m.occurred_at,m.event_id)<(%s,%s) AND a.status='sent'
         ) history ORDER BY stamp DESC,event_id DESC LIMIT %s
-    """,(row["id"],row["occurred_at"],row["event_id"],row["id"],row["occurred_at"],row["event_id"],
-         settings.history_turns)).fetchall()
+    """,(*( (row["id"],row["occurred_at"],row["event_id"])*3 ),settings.history_turns)).fetchall()
     def hide_details(text):
         return re.sub(r"(?<!\w)\+?[0-9][0-9 ().-]{6,30}[0-9]", "[phone]", EMAIL.sub("[email]",text))
 
@@ -61,7 +64,7 @@ def _context(db, row, settings, consent):
             "educational_guidance":GENERAL_GUIDANCE}
 
 
-def _claim(repo, account, settings, customer):
+def _claim(repo, account, settings, customer, event_id=None):
     with repo.connect() as db:
         db.execute("SELECT pg_advisory_xact_lock(367142804)")
         db.execute("""UPDATE conversation_turns SET status='failed',reason='generation_interrupted',updated_at=now()
@@ -72,10 +75,11 @@ def _claim(repo, account, settings, customer):
             JOIN webhook_events e ON e.id=m.event_id
             LEFT JOIN conversation_turns t ON t.event_id=m.event_id
             WHERE c.account_id=%s AND (%s::text IS NULL OR c.contact_id=%s) AND t.event_id IS NULL
+              AND (%s::bigint IS NULL OR m.event_id=%s)
               AND NOT EXISTS (SELECT 1 FROM conversation_turns running JOIN messages prior USING(event_id)
                               WHERE prior.conversation_id=c.id AND running.status='generating')
             ORDER BY m.occurred_at DESC,m.event_id DESC LIMIT 1 FOR UPDATE OF c
-        """,(account,customer,customer)).fetchone()
+        """,(account,customer,customer,event_id,event_id)).fetchone()
         if not row:
             return None
         event, conversation = row["event_id"], row["id"]
@@ -134,8 +138,8 @@ def _save_lead(db, conversation, fields):
     """,(conversation, *(fields.get(key) for key in ("name","email","phone","interest","experience","requirements"))))
 
 
-def process_turn(repo, account, settings, provider, *, customer=None):
-    claim=_claim(repo,account,settings,customer)
+def process_turn(repo, account, settings, provider, *, customer=None,event_id=None):
+    claim=_claim(repo,account,settings,customer,event_id)
     if not claim:
         return False
     event,reason,context=claim

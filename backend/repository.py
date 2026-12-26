@@ -284,7 +284,9 @@ class Repository:
             SELECT (SELECT count(*) FROM outbound_message_attempts
                     WHERE started_at >= clock_timestamp() - interval '1 minute')
                  + (SELECT count(*) FROM conversation_turns
-                    WHERE dispatch_at >= clock_timestamp() - interval '1 minute') AS total
+                    WHERE dispatch_at >= clock_timestamp() - interval '1 minute')
+                 + (SELECT count(*) FROM manual_dm_attempts
+                    WHERE started_at >= clock_timestamp() - interval '1 minute') AS total
         """).fetchone()["total"]
 
     @staticmethod

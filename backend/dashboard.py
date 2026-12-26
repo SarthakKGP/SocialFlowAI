@@ -17,6 +17,7 @@ from backend.config import ENV_FILE, ConfigError, database_url, env_reader
 from backend.conversation_ai import AISettings
 from backend.events import numeric_id
 from backend.operator_api import _query, operator, router
+from backend.phase4_api import review_digest, router as phase4_router
 from backend.repository import Repository
 
 ORIGIN = "http://127.0.0.1:8010"
@@ -26,6 +27,7 @@ DIST = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 PASSWORD_FILE = ENV_FILE.with_name(".env.dashboard")
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(router)
+app.include_router(phase4_router)
 _sessions: dict[str, float] = {}
 _lock = Lock()
 _failures = 0
@@ -34,7 +36,7 @@ _retry_at = 0.0
 
 @app.middleware("http")
 async def local_boundary(request: Request, call_next):
-    if not request.client or request.client.host != "127.0.0.1" or request.headers.getlist("host") != ["127.0.0.1:8010"]:
+    if not request.client or request.client.host != "127.0.0.1" or request.headers.getlist("host") != [ORIGIN.removeprefix("http://")]:
         return JSONResponse({"detail": "Loopback dashboard only"}, status_code=403)
     origin = request.headers.get("origin")
     if (origin and origin != ORIGIN) or request.headers.get("sec-fetch-site") in {"cross-site", "same-site"}:
@@ -42,8 +44,9 @@ async def local_boundary(request: Request, call_next):
     if request.method not in {"GET", "HEAD"} and (origin != ORIGIN or request.headers.get("x-socialflow-dashboard") != "1"):
         return JSONResponse({"detail": "Dashboard origin required"}, status_code=403)
     # Limit JSON bodies before validation without including details from them in errors.
+    limit=43_000_000 if request.url.path=="/api/publisher/jobs" and request.method=="POST" else 16384
     if request.method in {"POST", "PATCH"} and (not request.headers.get("content-length", "").isdigit()
-            or int(request.headers["content-length"]) > 16384):
+            or int(request.headers["content-length"]) > limit):
         return JSONResponse({"detail": "Request body exceeds dashboard limits"}, status_code=413)
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
@@ -51,7 +54,8 @@ async def local_boundary(request: Request, call_next):
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-        "connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"
+        "connect-src 'self'; media-src 'self' blob:; img-src 'self' data: blob:; frame-ancestors 'none'; "
+        "object-src 'none'; base-uri 'none'; form-action 'self'"
     )
     return response
 
@@ -59,6 +63,11 @@ async def local_boundary(request: Request, call_next):
 @app.exception_handler(RequestValidationError)
 async def invalid_input(_request, _error):
     return JSONResponse({"detail": "Check the submitted fields and try again"}, status_code=422)
+
+
+@app.exception_handler(psycopg.Error)
+async def database_unavailable(_request, _error):
+    return JSONResponse({"detail": "Database unavailable"}, status_code=503)
 
 
 def _require_session(request: Request):
@@ -140,13 +149,20 @@ def overview(auth=Depends(dashboard_operator)):
                      JOIN scope USING (account_id) ORDER BY e.received_at DESC,e.id DESC LIMIT 6),
         recent AS (SELECT conversation_id,name,interest,status,updated_at FROM ls
                    ORDER BY updated_at DESC,conversation_id DESC LIMIT 5),
-        series AS (SELECT (occurred_at AT TIME ZONE 'UTC')::date AS day,count(*) AS count FROM ms
+        activity_counts AS (SELECT (occurred_at AT TIME ZONE 'UTC')::date AS day,count(*) AS count FROM ms
                    WHERE occurred_at >= (date_trunc('day',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') - interval '6 days'
-                   GROUP BY 1)
+                   GROUP BY 1),
+        series AS (SELECT (now() AT TIME ZONE 'UTC')::date-i AS day,coalesce(a.count,0) AS count
+                   FROM generate_series(0,6) days(i) LEFT JOIN activity_counts a ON a.day=(now() AT TIME ZONE 'UTC')::date-i)
         SELECT (SELECT count(*) FROM cs) AS conversations,(SELECT count(*) FROM ls) AS leads,
-               (SELECT count(*) FROM ms) AS inbound,(SELECT count(*) FROM ts WHERE status='sent') AS sent_dms,
+               (SELECT count(*) FROM ms) AS inbound,(SELECT count(*) FROM ts WHERE status='sent') +
+               (SELECT count(*) FROM manual_dm_attempts a JOIN ms ON ms.event_id=a.inbound_event_id WHERE a.status='sent') AS sent_dms,
                (SELECT count(*) FROM outbound_message_attempts a JOIN webhook_events e ON e.id=a.event_id
                 JOIN scope USING (account_id) WHERE a.outcome='sent') AS sent_comment_replies,
+               (SELECT count(*) FROM outbound_message_attempts a JOIN webhook_events e ON e.id=a.event_id
+                JOIN scope USING (account_id) WHERE a.outcome='sent' AND a.action='public') AS sent_public_replies,
+               (SELECT count(*) FROM outbound_message_attempts a JOIN webhook_events e ON e.id=a.event_id
+                JOIN scope USING (account_id) WHERE a.outcome='sent' AND a.action='private') AS sent_private_replies,
                (SELECT count(*) FROM ts WHERE provider_requested) AS inference_requests,
                (SELECT count(*) FROM ts JOIN ms USING (event_id)
                 WHERE status IN ('draft','dry_run') AND reply IS NOT NULL AND NOT EXISTS (
@@ -179,7 +195,9 @@ def system(auth=Depends(dashboard_operator)):
         EXISTS(SELECT 1 FROM conversation_turns WHERE provider_requested AND reason='provider_quota'
                AND scheduled_at>=now()-interval '24 hours') AS quota_paused,
         EXISTS(SELECT 1 FROM controlled_live_tests WHERE stopped_at IS NULL AND expires_at>now()) OR
-        EXISTS(SELECT 1 FROM conversation_approvals WHERE stopped_at IS NULL AND expires_at>now()) AS live_armed
+        EXISTS(SELECT 1 FROM conversation_approvals WHERE stopped_at IS NULL AND expires_at>now()) OR
+        EXISTS(SELECT 1 FROM autonomous_windows WHERE stopped_at IS NULL AND expires_at>now()
+               AND controls_revision=application_settings.updated_at) AS live_armed
         FROM application_settings WHERE singleton
     """, one=True)
     username = configured("INSTAGRAM_EXPECTED_USERNAME").removeprefix("@")
@@ -249,11 +267,12 @@ def pause(auth=Depends(dashboard_operator)):
 
 @app.get("/api/dashboard/conversations/{conversation_id}/reviews")
 def reviews(conversation_id: int, auth=Depends(dashboard_operator)):
-    return _query(auth, """
-        SELECT r.id,r.inbound_event_id,r.source,r.body,r.created_at,r.approved_at
+    return [review_digest(row) for row in _query(auth, """
+        SELECT r.id,r.inbound_event_id,r.source,r.body,r.created_at,r.approved_at,a.status AS delivery_status
         FROM dashboard_reply_reviews r JOIN conversations c ON c.id=r.conversation_id
+        LEFT JOIN manual_dm_attempts a ON a.review_id=r.id
         WHERE c.account_id=%s AND c.id=%s ORDER BY r.id DESC LIMIT 25
-    """, (conversation_id,))
+    """, (conversation_id,))]
 
 
 @app.get("/api/dashboard/conversations/{conversation_id}")
@@ -322,12 +341,13 @@ def approve_review(conversation_id: int, review_id: int, auth=Depends(dashboard_
     repo, account = auth
     try:
         with repo.connect() as db:
+            flags=repo.settings(db,lock=True)
             latest = _review_target(db, account, conversation_id)
             result = db.execute("""
-                UPDATE dashboard_reply_reviews SET approved_at=now(),approved_by='dashboard_operator'
+                UPDATE dashboard_reply_reviews SET approved_at=clock_timestamp(),approved_by='dashboard_operator',approved_controls_revision=%s
                 WHERE id=%s AND conversation_id=%s AND inbound_event_id=%s AND approved_at IS NULL
                 RETURNING id,approved_at
-            """, (review_id,conversation_id,latest)).fetchone()
+            """, (flags["updated_at"],review_id,conversation_id,latest)).fetchone()
             if not result:
                 raise HTTPException(409, "This review is stale, missing or already approved")
             return result

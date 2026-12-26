@@ -178,6 +178,32 @@ class MetaClient:
         payload = self._response(response)
         return _response_id(payload,"message_id"),response.status_code
 
+    def create_media_container(self, kind: str, url: str, mime: str, caption: str) -> str:
+        fields = {"image_url" if mime == "image/jpeg" else "video_url": url}
+        if kind in {"reel", "story"}:
+            fields["media_type"] = {"reel": "REELS", "story": "STORIES"}[kind]
+        if kind != "story" and caption:
+            fields["caption"] = caption
+        payload = self._request("POST", f"{self.settings.account_id}/media", self.settings.access_token, json=fields)
+        container_id = numeric_id(_response_id(payload, "id"))
+        if not container_id:
+            raise MetaError("unexpected_response")
+        return container_id
+
+    def media_container_status(self, container_id: str) -> str:
+        value = self._get(_comment_id(container_id), {"fields": "status_code"}, self.settings.access_token).get("status_code")
+        if value not in {"EXPIRED", "ERROR", "FINISHED", "IN_PROGRESS", "PUBLISHED"}:
+            raise MetaError("unexpected_response")
+        return value
+
+    def publish_media_container(self, container_id: str) -> tuple[str, int]:
+        response = self._exchange("POST", f"{self.settings.account_id}/media_publish", self.settings.access_token,
+                                  json={"creation_id": _comment_id(container_id)})
+        published_id = numeric_id(_response_id(self._response(response), "id"))
+        if not published_id:
+            raise MetaError("unexpected_response",response.status_code)
+        return published_id,response.status_code
+
     def comment_created_at(self, comment_id: str) -> datetime:
         payload = self._get(_comment_id(comment_id), {"fields": "id,timestamp"}, self.settings.access_token)
         stamp = payload.get("timestamp")

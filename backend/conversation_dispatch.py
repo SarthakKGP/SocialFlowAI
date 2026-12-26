@@ -16,6 +16,7 @@ def _candidate(db, account, customer, event):
         JOIN conversations c ON c.id=m.conversation_id JOIN webhook_events e ON e.id=m.event_id
         WHERE c.account_id=%s AND c.contact_id=%s AND t.event_id=%s
           AND e.account_id=c.account_id AND e.actor_id=c.contact_id AND e.kind='message'
+          AND NOT EXISTS (SELECT 1 FROM manual_dm_attempts a WHERE a.inbound_event_id=m.event_id)
           AND NOT EXISTS (SELECT 1 FROM webhook_events newer WHERE newer.kind='message'
             AND newer.account_id=c.account_id AND newer.actor_id=c.contact_id
             AND (newer.occurred_at,newer.id)>(m.occurred_at,m.event_id))

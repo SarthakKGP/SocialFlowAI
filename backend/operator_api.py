@@ -67,14 +67,18 @@ def history(conversation_id: int, limit: int=25, offset: int=0, auth=Depends(ope
         WITH scoped AS (SELECT id FROM conversations WHERE account_id=%s AND id=%s)
         SELECT h.* FROM (
           SELECT m.event_id,'inbound' AS direction,e.body AS text,m.occurred_at AS recorded_at,
-                 'received' AS status,NULL::integer AS http_status
+                 'received' AS status,NULL::integer AS http_status,'customer' AS source
           FROM messages m JOIN webhook_events e ON e.id=m.event_id
           WHERE m.conversation_id IN (SELECT id FROM scoped)
           UNION ALL
-          SELECT t.event_id,'outbound',t.reply,t.updated_at,t.status,t.http_status
+          SELECT t.event_id,'outbound',t.reply,t.updated_at,t.status,t.http_status,'ai'
           FROM conversation_turns t JOIN messages m USING(event_id)
           WHERE m.conversation_id IN (SELECT id FROM scoped)
-        ) h ORDER BY h.recorded_at DESC,h.event_id DESC,h.direction LIMIT %s OFFSET %s
+          UNION ALL
+          SELECT a.inbound_event_id,'outbound',r.body,coalesce(a.finished_at,a.started_at),a.status,a.http_status,'manual'
+          FROM manual_dm_attempts a JOIN dashboard_reply_reviews r ON r.id=a.review_id
+          WHERE r.conversation_id IN (SELECT id FROM scoped)
+        ) h ORDER BY h.recorded_at DESC,h.event_id DESC,h.direction,h.source LIMIT %s OFFSET %s
     """,(conversation_id,max(1,min(limit,100)),max(offset,0)))
 
 
