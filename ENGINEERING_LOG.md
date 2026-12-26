@@ -122,3 +122,11 @@ The worker marks processed events and selects only pending rows. It cannot send 
 - Successful responses do not retain their exact HTTP status. The worker audit remains `awaiting_approval` because it records rule evaluation, while the separate outbound rows record dispatch results. No provider identifiers or customer details are included in this log.
 - The test confirms account-level subscriptions, real comment delivery, and the two reply actions for the authorized development-mode account. Exact token grants remain unverified because same-app debugger authorization was unavailable. Production or non-role delivery and access were outside this test. [Meta webhook access requirements](https://developers.facebook.com/documentation/instagram-platform/webhooks/setup/#requirements)
 - The final `python -m pytest -q` run against the dedicated PostgreSQL test database passed all 95 tests.
+
+## Phase 2 conversation workflow
+
+- Migration 004 added conversation controls and timestamps, consent references, lead records, AI turns, and one-event DM approvals. The local migration preserved existing inbox, rule, settings, and audit records. Global automation stayed disabled, dry-run stayed enabled, and no DM approval or AI turn was created in the application database during migration verification.
+- The draft worker uses reserved request budgets, bounded history, schema validation, and deterministic rendering from verified course facts. Explicit consent and source-text evidence gate lead updates. The local operator API is bearer-protected and account-scoped.
+- The optional controlled DM sender checks the customer's 24-hour window, latest signed inbound message, takeover and global controls, designated customer, and shared rate limit. It reserves before sending and retains the actual successful HTTP status on the conversation turn. Earlier Phase 1 audit rows remain unchanged.
+- The official Google SDK configuration was validated locally. No Gemini request, Meta write, billing change, or live approval was made. Production retention administration and dashboard work remain outside Phase 2.
+- The complete PostgreSQL-backed suite passed 110 tests. The additional signed-DM ingress regression then passed separately, for 111 passing cases across both runs. Dependency consistency checks passed.

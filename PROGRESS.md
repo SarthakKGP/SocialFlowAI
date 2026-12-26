@@ -4,10 +4,12 @@
 | --- | --- | --- |
 | 0 | Foundation delivered | Local FastAPI health, credential handling, read-only Graph diagnostic, tests and documentation. |
 | 1 | Complete for the authorized test account | Event 5 verified signed comment delivery, scoped processing, and one successful public reply and private DM. |
-| 2 | Planned | Additional operator and handover controls, after approval. |
-| 3 | Planned | Conversation history, Gemini, knowledge, consent, leads and inbox. |
+| 2 | Local implementation | DM history, Gemini drafts, business knowledge, consent-based leads and protected operator controls. Live inference and delivery await approval. |
+| 3 | Planned | Frontend inbox and lead dashboard. |
 | 4 | Planned | Post, Reel and Story publishing and durable scheduling. |
 | 5 | Planned | Activity, analytics, resilience and assignment demonstration. |
+
+Phase 2 local verification passed 111 automated cases across the full suite and one additional signed-DM regression. The local application remains disabled and in dry-run with no live approval. See the [Phase 2 runbook](PHASE2_RUNBOOK.md) for setup and controlled verification.
 
 ## Phase 0 results
 

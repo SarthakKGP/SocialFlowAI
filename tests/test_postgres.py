@@ -686,3 +686,28 @@ def test_operator_scope_and_takeover_blocks_armed_send(repo,monkeypatch):
         client=MetaClient(MetaSettings(BUSINESS,"fixture"),http)
         assert send_dm(repo,client,BUSINESS,CUSTOMER,event)=="dispatch_blocked"
     assert repo.activity(BUSINESS)["controls"]["dry_run"]
+
+
+def test_signed_inbound_dm_is_persisted_once_and_ignores_echo(repo, monkeypatch):
+    monkeypatch.setattr("backend.webhooks._persist", repo.record_events)
+    monkeypatch.setattr(WebhookSettings, "load", lambda: WebhookSettings(BUSINESS,"fixture","fixture-secret"))
+    stamp=int((datetime.now(UTC)-timedelta(seconds=1)).timestamp()*1000)
+    inbound_message={"sender":{"id":CUSTOMER},"recipient":{"id":BUSINESS},"timestamp":stamp,
+                     "message":{"mid":"fixture-received","text":"Course duration?"}}
+    echo={**inbound_message,"message":{"mid":"fixture-echo","is_echo":True}}
+    body=json.dumps({"object":"instagram","entry":[{"id":BUSINESS,"messaging":[inbound_message,echo]}]}).encode()
+    signature="sha256="+hmac.digest(b"fixture-secret",body,"sha256").hex()
+
+    async def deliver():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url="http://test") as client:
+            invalid=await client.post(PATH,content=body+b" ",headers={"X-Hub-Signature-256":signature})
+            assert invalid.status_code==403
+            for accepted in (1,0):
+                response=await client.post(PATH,content=body,headers={"X-Hub-Signature-256":signature})
+                assert response.status_code==200 and response.json()=={"accepted":accepted}
+    asyncio.run(deliver())
+    assert process_one(repo,BUSINESS)
+    assert not process_one(repo,BUSINESS)
+    with repo.connect() as db:
+        messages=db.execute("SELECT provider_id FROM messages").fetchall()
+    assert messages==[{"provider_id":"fixture-received"}]

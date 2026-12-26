@@ -25,6 +25,8 @@ The health endpoint returns HTTP 200 with `{"status":"ok"}`. It checks process l
 
 Phase 1 is complete for the authorized Instagram test account. A signed real comment reached the PostgreSQL inbox, and separately approved public and private replies both succeeded. The owner confirmed DM receipt. The completed test restored automation off and dry-run on. Development-mode access and exact token grants remain separate from the verified test capability.
 
+Phase 2 adds a local conversation and lead API, bounded Gemini draft generation, consent-gated extraction, and operator takeover. The [Phase 2 runbook](PHASE2_RUNBOOK.md) covers local setup and approval gates for future external tests.
+
 Follow the [Phase 1 runbook](PHASE1_RUNBOOK.md) to initialize PostgreSQL, start the webhook-only server, and configure a tunnel and Meta callback when approved. Automation starts off, dry-run starts on, and the sample rule starts disabled. The worker records outcomes in PostgreSQL. A live send requires explicit approval for the specific stored test event and action.
 
 ## Verify Meta connectivity

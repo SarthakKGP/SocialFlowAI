@@ -1,0 +1,56 @@
+# Phase 2 conversation testing
+
+## Local setup
+
+Run from the project root in PowerShell. Migration 004 is additive. Restart the existing Phase 1 ingestion worker after applying it. The webhook-only app remains the tunnel origin. Serve the operator API on loopback with access logging and proxy headers disabled.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m scripts.phase1 init
+.\.venv\Scripts\python.exe -m scripts.phase1 status
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
+```
+
+Use separate terminals for the Phase 1 inbox worker and the optional AI worker. Keep global automation off and dry-run on. For synthetic verification use the dedicated PostgreSQL test database and `CONVERSATION_AI_PROVIDER=mock`. Do not inject fixtures into the application inbox.
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.phase1 worker
+.\.venv\Scripts\python.exe -m scripts.phase2 worker --once
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+Set `TEST_DATABASE_URL` in the test process to the separate PostgreSQL test database to run integration cases. Pytest creates and removes its own schemas. Tests mock Meta and Gemini.
+
+## Operator access and business information
+
+Set a securely generated `OPERATOR_API_TOKEN` of at least 32 characters in the ignored environment file. Send it in the Bearer header over loopback. The main app exposes:
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/conversations?limit=25&offset=0` |
+| GET | `/api/conversations/{conversation_id}/history?limit=25&offset=0` |
+| GET | `/api/leads?status=new&limit=25&offset=0` |
+| GET | `/api/leads/{lead_id}` |
+| PATCH | `/api/conversations/{conversation_id}/controls` with `paused` and/or `human_takeover` booleans |
+
+Lead IDs are conversation IDs. History distinguishes incoming, simulated, drafted and sent messages. Store only verified Python course facts in `COURSE_KNOWLEDGE_JSON`. Supported fields are `description`, `pricing`, `duration`, `eligibility`, `faq` and `contact`. Empty values result in human-assistance wording when information is needed. No course promises ship with the app. The customer can send `I agree to share my lead details` to opt in and `I withdraw my lead consent` to stop extraction and suppress access to the retained lead. The operator must explain the purpose up front. Data erasure and retention administration remain outside this phase.
+
+## Controlled external tests after approval
+
+1. Confirm the dedicated account, designated test customer, active `messages` subscription, required Meta access and synthetic conversation content. Let the customer initiate the DM. Check that webhook intake persisted it and the worker recorded its inbound message. Keep both global controls safe during draft generation. [Unified Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/), [Meta messaging window](https://developers.facebook.com/docs/messenger-platform/send-messages/#limits)
+2. Use a Google AI Studio project on an available free tier and keep billing disabled. Confirm the selected model is supported in that project. Keep the key in the ignored environment file. Use synthetic text only for the approved test, since Google lists free-tier data use in its pricing terms. Set `CONVERSATION_AI_PROVIDER=gemini` locally and run the command below only after explicit approval for one external inference. The worker scope is the designated customer. Application request budgets and timeouts apply, and a provider quota response pauses inference for the rolling budget window. [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing), [Structured output](https://ai.google.dev/gemini-api/docs/structured-output)
+
+   ```powershell
+   .\.venv\Scripts\python.exe -m scripts.phase2 worker --once --approve-gemini
+   ```
+
+3. Review the draft and event ID through the local operator API. A paused conversation, human takeover, draft requiring assistance, superseded message, or expired customer window blocks delivery. Only with separate explicit approvals for arming and sending one reviewed DM to the designated customer:
+
+   ```powershell
+   $eventId = <REVIEWED_LOCAL_EVENT_ID>
+   .\.venv\Scripts\python.exe -m scripts.phase2 arm-dm --event $eventId --approved
+   .\.venv\Scripts\python.exe -m scripts.phase2 send-dm --event $eventId --approved
+   .\.venv\Scripts\python.exe -m scripts.phase1 status
+   ```
+
+   The one-event approval expires after five minutes. The existing ingress worker disarms it on expiry. To stop early, run `scripts.phase1 controls --automation off --dry-run on`. The send command checks the 24-hour inbound DM window, latest signed incoming message, authorized recipient, controls and the local rate limit. It reserves before sending. A success records the provider message ID and actual HTTP status in PostgreSQL. Reconcile `unknown` and `in_flight` outcomes before another test. Follow-up after a private comment reply requires a customer response. [Meta private reply requirements](https://developers.facebook.com/documentation/instagram-platform/private-replies)

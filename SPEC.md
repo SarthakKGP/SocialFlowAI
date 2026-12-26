@@ -6,6 +6,8 @@ Build a zero-spend Instagram engagement tool for an authorized Instagram profess
 
 Phase 0 delivers health, validation, safe diagnostic output, tests, and design documentation. Phase 1 covers signed Instagram webhook intake, persistent keyword evaluation, and one-event test dispatch subject to explicit approval. Each subsequent phase requires owner approval before work starts. The acceptance criteria below define the intended product.
 
+Phase 2 covers account-scoped conversation history, approved-knowledge replies, consent-based lead fields, local operator controls, and one reviewed DM dispatch within 24 hours of the customer’s last eligible inbound message. Phase 2 verification is local. Live inference and message delivery each require explicit approval.
+
 ## Acceptance criteria
 
 | ID | Feature | Acceptance criteria |

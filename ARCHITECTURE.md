@@ -13,6 +13,8 @@ FastAPI serves a local liveness endpoint independently of configuration for exte
 
 ## Proposed components
 
+Phase 2 uses separate ingestion and draft workers. The first persists the signed message and updates conversation activity. The second claims a unique inbound event, reserves a provider budget slot and commits before inference. It checks for newer messages and operator control changes before recording a draft. The deterministic renderer uses configured facts selected by the model and falls back to human assistance. Only a separate one-event operator approval can reserve a DM attempt. Local bearer-authenticated endpoints expose account-scoped history, lead details and conversation controls.
+
 | Component | Responsibility |
 | --- | --- |
 | React dashboard | Authenticated inbox, rule and knowledge editing, lead management, publishing, scheduler, audit and controls. |
