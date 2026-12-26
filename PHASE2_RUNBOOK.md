@@ -1,5 +1,11 @@
 # Phase 2 conversation testing
 
+## Verified scope
+
+Phase 2 core functionality is complete for the authorized development-mode test account. Live verification covered signed DM ingestion, persistent history, Gemini structured output, and contextual educational guidance. Event `9` was sent once with Meta HTTP 200 and the owner confirmed receipt. The one-event approval disarmed after the send. Event `12` recorded consent and event `13` produced one lead. The protected lead list and detail returned HTTP 200. The unauthenticated detail request returned HTTP 401.
+
+The live lead omitted the supported learning goal and left the unsupported phone field empty. Some drafts unnecessarily escalate to human assistance. Consent evidence is stored through the conversation in PostgreSQL. Lead detail does not include the consent event ID. Request accounting was verified live and quota rejection paths were verified with mocks. Unrestricted autonomous live dispatch and non-tester delivery remain unverified. See [acceptance traceability](TRACEABILITY.md).
+
 ## Local setup
 
 Run from the project root in PowerShell. Migration 004 is additive. Restart the existing Phase 1 ingestion worker after applying it. The webhook-only app remains the tunnel origin. Serve the operator API on loopback with access logging and proxy headers disabled.
@@ -38,6 +44,8 @@ Lead IDs are conversation IDs. History distinguishes incoming, simulated, drafte
 Edit [the fictional course profile](examples/python_course_demo.json) for synthetic exercises. It supplies illustrative objectives, projects, common questions and a lead qualification workflow. It stays outside runtime model context and `COURSE_KNOWLEDGE_JSON`.
 
 When a customer expresses interest in a next step after discussing their needs, the draft can offer optional contact sharing. The customer can send `I agree to share my lead details` to opt in and `I withdraw my lead consent` to stop extraction and suppress access to the retained lead. The operator must explain the purpose up front. Data erasure and retention administration remain outside this phase.
+
+For a controlled lead test, send the exact opt-in phrase as its own message. Verify signed persistence, that it is the latest message, and the expected queue contents. With the worker set to `mock` in a dedicated PowerShell process, run `worker --once` to record the consent turn. If older entries remain, verify they are superseded and run one local cycle per entry to mark them `skipped`. These skipped turns do not request a provider or produce a draft. Restore the process provider setting afterward. Verify the consent link and empty queue before sending a fresh synthetic details message. Include each expected value explicitly in that message and compare both PostgreSQL and the authenticated lead detail after a separately approved inference.
 
 ## Controlled external tests after approval
 

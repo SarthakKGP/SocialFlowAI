@@ -4,12 +4,19 @@
 | --- | --- | --- |
 | 0 | Foundation delivered | Local FastAPI health, credential handling, read-only Graph diagnostic, tests and documentation. |
 | 1 | Complete for the authorized test account | Event 5 verified signed comment delivery, scoped processing, and one successful public reply and private DM. |
-| 2 | Local implementation | DM history, Gemini drafts, business knowledge, consent-based leads and protected operator controls. Live inference and delivery await approval. |
+| 2 | Core complete for the authorized test account | Signed DM ingestion, stored history, Gemini drafts, one controlled live DM, consent, lead persistence and protected operator APIs. Broader acceptance items remain open. |
 | 3 | Planned | Frontend inbox and lead dashboard. |
 | 4 | Planned | Post, Reel and Story publishing and durable scheduling. |
 | 5 | Planned | Activity, analytics, resilience and assignment demonstration. |
 
-Phase 2 local verification passed 111 automated cases across the full suite and one additional signed-DM regression. The local application remains disabled and in dry-run with no live approval. See the [Phase 2 runbook](PHASE2_RUNBOOK.md) for setup and controlled verification.
+## Phase 2 completion
+
+- Live tests verified signed Instagram DM ingestion, persistent multi-turn history, real Gemini inference, structured output validation, and a context-aware educational draft. Event `9` was delivered once with Meta HTTP 200 and no retry. The owner confirmed receipt, and dispatch automatically disarmed.
+- Event `12` recorded consent from the exact standalone phrase. Event `13` created one lead for the existing conversation with the supplied fictional name, email, course interest and supported beginner experience. The learning goal was missed, the unsupported phone field stayed empty, and no duplicate lead was created. Authorized operator lead list and detail returned HTTP 200. An unauthenticated detail request returned HTTP 401.
+- Request accounting was verified in the live one-shot tests. Local quota enforcement and provider-quota handling were verified with mocks. Live provider quota exhaustion was not exercised.
+- The remaining limitations include unnecessary human escalation in some drafts, exact-phrase consent, and consent evidence available in PostgreSQL without exposure on the lead endpoint. Unrestricted autonomous dispatch and non-tester accounts remain unverified.
+- Final verification passed all 121 tests with the dedicated PostgreSQL test database and mock providers. Read-only application snapshots matched before and after the run. Gemini is off, global automation is disabled, dry-run is enabled, and no live approval is active.
+- Phase 3 is ready for planning against the existing operator API. Dashboard work requires owner approval and has not started. See the [Phase 2 runbook](PHASE2_RUNBOOK.md) and [acceptance traceability](TRACEABILITY.md).
 
 ## Phase 0 results
 

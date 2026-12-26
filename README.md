@@ -25,9 +25,13 @@ The health endpoint returns HTTP 200 with `{"status":"ok"}`. It checks process l
 
 Phase 1 is complete for the authorized Instagram test account. A signed real comment reached the PostgreSQL inbox, and separately approved public and private replies both succeeded. The owner confirmed DM receipt. The completed test restored automation off and dry-run on. Development-mode access and exact token grants remain separate from the verified test capability.
 
-Phase 2 adds a local conversation and lead API, bounded Gemini draft generation, consent-gated extraction, and operator takeover. The [Phase 2 runbook](PHASE2_RUNBOOK.md) covers local setup and approval gates for future external tests.
-
 Follow the [Phase 1 runbook](PHASE1_RUNBOOK.md) to initialize PostgreSQL, start the webhook-only server, and configure a tunnel and Meta callback when approved. Automation starts off, dry-run starts on, and the sample rule starts disabled. The worker records outcomes in PostgreSQL. A live send requires explicit approval for the specific stored test event and action.
+
+## Phase 2 conversation and lead workflow
+
+Phase 2 core functionality is complete for the authorized development-mode test account. Signed Instagram DMs produced persistent conversation history and schema-validated Gemini drafts. An approved reply for local event `9` returned Meta HTTP 200, and the owner confirmed receipt. Event `12` recorded explicit consent. Event `13` created one PostgreSQL lead, and the protected operator lead endpoints returned HTTP 200 with authorization and HTTP 401 without it.
+
+The live lead test missed the learning goal. Consent requires an exact standalone phrase, and its evidence is stored in PostgreSQL without a corresponding field in the lead response. Some drafts still escalate unnecessarily. Unrestricted autonomous dispatch and delivery to non-tester accounts remain unverified. See the [Phase 2 runbook](PHASE2_RUNBOOK.md) and [acceptance traceability](TRACEABILITY.md) for scope and operating controls.
 
 ## Verify Meta connectivity
 
