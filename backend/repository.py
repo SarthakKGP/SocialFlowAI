@@ -135,8 +135,18 @@ class Repository:
             """, (enabled, account, name, getuser())).rowcount)
 
     def save_rule(self, account: str, name: str, keywords: list[str], media: str | None,
-                  public: str | None, private: str | None) -> None:
+                  public: str | None, private: str | None, *, dashboard: bool = False,
+                  rule_id: int | None = None) -> bool:
         with self.connect() as db:
+            if dashboard:
+                flags = self.settings(db, lock=True)
+                if flags["automation_enabled"] or not flags["dry_run"]:
+                    return False
+                if rule_id is not None and not db.execute(
+                    "SELECT 1 FROM automation_rules WHERE account_id=%s AND id=%s AND name=%s FOR UPDATE",
+                    (account, rule_id, name),
+                ).fetchone():
+                    return False
             saved = db.execute("""
                 INSERT INTO automation_rules (account_id, name, keywords, media_id, public_reply, private_reply)
                 VALUES (%s, %s, %s, %s, %s, %s)
@@ -144,12 +154,16 @@ class Repository:
                     keywords = excluded.keywords, media_id = excluded.media_id,
                     public_reply = excluded.public_reply, private_reply = excluded.private_reply,
                     enabled = false, updated_at = now()
+                WHERE NOT %s OR automation_rules.id = %s
                 RETURNING id
-            """, (account, name, keywords, media, public, private)).fetchone()
+            """, (account, name, keywords, media, public, private, dashboard, rule_id)).fetchone()
+            if saved is None:
+                return False
             db.execute("""
                 INSERT INTO automation_control_audit (actor, operation, rule_id, rule_enabled)
                 VALUES (%s, 'rule_saved_disabled', %s, false)
             """, (getuser(), saved["id"]))
+            return True
 
     @staticmethod
     def active_test(db) -> dict | None:

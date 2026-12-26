@@ -33,6 +33,125 @@ MARKER = "PYTHON!"
 
 
 @pytest.fixture
+def dashboard_client(repo, monkeypatch):
+    import backend.dashboard as dashboard
+
+    password = "synthetic-dashboard-password-for-tests-only"
+    settings = {"INSTAGRAM_ACCOUNT_ID": BUSINESS, "DASHBOARD_PASSWORD": password}
+    monkeypatch.setattr(dashboard, "env_reader", lambda *_: lambda key: settings.get(key, ""))
+    monkeypatch.setattr(dashboard, "database_url", lambda: repo._dsn)
+    monkeypatch.setattr(dashboard, "_sessions", {})
+    monkeypatch.setattr(dashboard, "_failures", 0)
+    monkeypatch.setattr(dashboard, "_retry_at", 0.0)
+    origin = {"Origin": dashboard.ORIGIN, "X-SocialFlow-Dashboard": "1"}
+
+    def connect(addr="127.0.0.1"):
+        transport = httpx.ASGITransport(app=dashboard.app, client=(addr, 42901))
+        return httpx.AsyncClient(transport=transport, base_url=dashboard.ORIGIN)
+
+    async def login(client):
+        return await client.post("/api/session", headers=origin, json={"password": password})
+
+    return connect, login, origin
+
+
+def test_dashboard_session_local_origin_logout_and_redaction(dashboard_client):
+    connect, login, origin = dashboard_client
+
+    async def verify():
+        async with connect("192.0.2.12") as remote:
+            assert (await login(remote)).status_code == 403
+        async with connect() as client:
+            assert (await client.get("/api/dashboard/overview")).status_code == 401
+            assert (await client.get("/api/leads", headers={"Host": "untrusted.example"})).status_code == 403
+            assert (await client.post("/api/session", headers={**origin, "Origin": "http://127.0.0.1:8011"}, json={})).status_code == 403
+            response = await client.post("/api/session", headers=origin, json={"unexpected": "synthetic-value"})
+            assert response.status_code == 422 and "synthetic-value" not in response.text
+            response = await login(client)
+            assert response.status_code == 204 and not response.content
+            assert {"httponly", "samesite=strict", "path=/api"} <= {x.strip().lower() for x in response.headers["set-cookie"].split(";")}
+            response = await client.get("/api/dashboard/system")
+            assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+            assert not {"password", "api_key", "access_token", "database_url", "app_secret"} & response.json().keys()
+            assert (await client.post("/api/dashboard/pause", json={})).status_code == 403
+            assert (await client.post("/api/session/logout", headers=origin, json={})).status_code == 204
+            assert (await client.get("/api/conversations")).status_code == 401
+
+    asyncio.run(verify())
+
+
+def test_dashboard_metrics_history_search_and_lead_fields(repo, dashboard_client):
+    connect, login, _ = dashboard_client
+    consent = inbound(repo, "dash-consent", CONSENT)
+    process_turn(repo, BUSINESS, ai_settings(), FakeAI())
+    event = inbound(repo, "dash-details", "I am Taylor. I want to learn data science.")
+    process_turn(repo, BUSINESS, ai_settings(), FakeAI(lead={"name": "Taylor", "requirements": "data science"}))
+    inbound(repo, "dash-other", "From a second customer", customer="201")
+
+    async def verify():
+        async with connect() as client:
+            assert (await login(client)).status_code == 204
+            response = await client.get("/api/dashboard/overview")
+            assert response.status_code == 200
+            result = response.json()
+            assert [result[key] for key in ("conversations", "leads", "inbound", "sent_dms", "inference_requests", "drafts")] == [2, 1, 3, 0, 1, 1]
+            assert result["sent_comment_replies"] == 0
+            assert sum(day["count"] for day in result["inbound_series"]) == 3
+            conversations = (await client.get("/api/conversations?q=Taylor")).json()
+            assert len(conversations) == 1 and conversations[0]["lead_name"] == "Taylor"
+            cid = conversations[0]["id"]
+            lead = (await client.get("/api/leads?status=new&q=data%20science")).json()
+            assert len(lead) == 1 and lead[0]["conversation_id"] == cid and lead[0]["phone"] is None
+            assert (await client.get("/api/leads?status=closed")).json() == []
+            history = (await client.get(f"/api/conversations/{cid}/history")).json()
+            assert {message["event_id"] for message in history} == {event, consent}
+            assert {message["direction"] for message in history} == {"inbound", "outbound"}
+
+    asyncio.run(verify())
+
+
+def test_dashboard_local_review_rules_and_pause_never_enable_sends(repo, dashboard_client):
+    connect, login, origin = dashboard_client
+    event = inbound(repo, "dash-review", "How long is the course?")
+    process_turn(repo, BUSINESS, ai_settings(), FakeAI())
+    with repo.connect() as db:
+        cid = db.execute("SELECT conversation_id FROM messages WHERE event_id=%s", (event,)).fetchone()["conversation_id"]
+    base = f"/api/dashboard/conversations/{cid}/reviews"
+    rule = {"name": "New fixture rule", "keywords": ["learn"], "public_reply": "Thanks"}
+
+    async def verify():
+        async with connect() as client:
+            assert (await login(client)).status_code == 204
+            assert (await client.post(base, headers=origin, json={"ai_event_id": event, "body": "Override"})).status_code == 422
+            reply = (await client.post(base, headers=origin, json={"ai_event_id": event})).json()
+            manual = (await client.post(base, headers=origin, json={"body": "A manual review"})).json()
+            approve = f"{base}/{reply['id']}/approve"
+            assert (await client.post(approve, headers=origin, json={})).status_code == 200
+            assert (await client.post(approve, headers=origin, json={})).status_code == 409
+            assert (await client.get(base)).json()[1]["body"] == "Eight weeks"
+            inbound(repo, "dash-newer", "A newer question")
+            assert (await client.post(f"{base}/{manual['id']}/approve", headers=origin, json={})).status_code == 409
+            controls = await client.patch(f"/api/conversations/{cid}/controls", headers=origin, json={"human_takeover": True,"paused": True})
+            assert controls.status_code == 200 and controls.json()["human_takeover"] and controls.json()["automation_paused"]
+            rules = "/api/dashboard/rules"
+            assert (await client.post(rules, headers=origin, json={**rule, "enabled": True})).status_code == 422
+            assert (await client.post(rules, headers=origin, json={**rule, "keywords": [" "]})).status_code == 422
+            assert (await client.post(rules, headers=origin, json=rule)).status_code == 201
+            assert (await client.post(rules, headers=origin, json=rule)).status_code == 409
+            listing = (await client.get("/api/dashboard/automation")).json()
+            saved = next(item for item in listing["rules"] if item["name"] == rule["name"])
+            assert saved["enabled"] is False and listing["audit"][0]["operation"] == "rule_saved_disabled"
+            assert (await client.patch(f"{rules}/{saved['id']}", headers=origin, json={**rule,"private_reply":"More info"})).status_code == 200
+            assert (await client.post("/api/dashboard/pause", headers=origin, json={})).json() == {"automation_enabled":False,"dry_run":True}
+            assert (await client.post("/api/dashboard/send", headers=origin, json={})).status_code in {404,405}
+
+    asyncio.run(verify())
+    with repo.connect() as db:
+        assert db.execute("SELECT count(*) AS n FROM conversation_approvals").fetchone()["n"] == 0
+        assert db.execute("SELECT count(*) AS n FROM conversation_turns WHERE dispatch_at IS NOT NULL").fetchone()["n"] == 0
+
+
+@pytest.fixture
 def repo():
     dsn = os.environ.get("TEST_DATABASE_URL")
     if not dsn:

@@ -3,7 +3,7 @@
 import hmac
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict
 
@@ -44,13 +44,14 @@ def _query(auth, statement, params=(), *, one=False):
 
 
 @router.get("/conversations")
-def conversations(limit: int=25, offset: int=0, auth=Depends(operator)):
+def conversations(limit: int=25, offset: int=0, q: str=Query(default="",max_length=100), auth=Depends(operator)):
     return _query(auth,"""
         SELECT c.id,c.status,c.last_inbound_at,c.automation_paused,c.human_takeover,
-               c.created_at,c.updated_at,l.conversation_id AS lead_id
+               c.created_at,c.updated_at,l.conversation_id AS lead_id,l.name AS lead_name
         FROM conversations c LEFT JOIN conversation_leads l ON l.conversation_id=c.id AND c.consent_event_id IS NOT NULL
-        WHERE c.account_id=%s ORDER BY c.last_inbound_at DESC,c.id DESC LIMIT %s OFFSET %s
-    """,(max(1,min(limit,100)),max(offset,0)))
+        WHERE c.account_id=%s AND strpos(lower(concat_ws(' ',c.id::text,l.name,l.email)),lower(%s))>0
+        ORDER BY c.last_inbound_at DESC,c.id DESC LIMIT %s OFFSET %s
+    """,(q.strip(),max(1,min(limit,100)),max(offset,0)))
 
 
 def _require_conversation(auth, conversation_id):
@@ -84,11 +85,14 @@ LEAD_QUERY = """
 
 
 @router.get("/leads")
-def leads(status: str | None=None, limit: int=25, offset: int=0, auth=Depends(operator)):
+def leads(status: str | None=None, limit: int=25, offset: int=0,
+          q: str=Query(default="",max_length=100), auth=Depends(operator)):
     if status is not None and status not in {"new","qualified","closed"}:
         raise HTTPException(422,"Invalid lead status")
-    return _query(auth,LEAD_QUERY+" AND (%s::text IS NULL OR l.status=%s) ORDER BY l.updated_at DESC,l.conversation_id DESC LIMIT %s OFFSET %s",
-                  (status,status,max(1,min(limit,100)),max(offset,0)))
+    return _query(auth,LEAD_QUERY+""" AND (%s::text IS NULL OR l.status=%s)
+             AND strpos(lower(concat_ws(' ',l.name,l.email,l.phone,l.interest,l.experience,l.requirements)),lower(%s))>0
+             ORDER BY l.updated_at DESC,l.conversation_id DESC LIMIT %s OFFSET %s""",
+                  (status,status,q.strip(),max(1,min(limit,100)),max(offset,0)))
 
 
 @router.get("/leads/{lead_id}")
