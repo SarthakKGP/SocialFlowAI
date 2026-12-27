@@ -311,6 +311,48 @@ def test_autonomous_scope_takeover_and_budget(repo):
         assert repo.settings(db)["dry_run"] and not repo.settings(db)["automation_enabled"]
 
 
+@pytest.mark.parametrize(("status","reason"),[(401,"provider_auth"),(429,"provider_quota"),(503,"provider_api_failure"),(None,"provider_transport")])
+def test_autonomous_gemini_failure_is_durable_and_disarms(repo,status,reason):
+    from types import SimpleNamespace
+    from google.genai import errors
+    from backend.autonomous import arm,cycle
+    from backend.conversation_ai import GeminiProvider
+
+    window=arm(repo,BUSINESS,[CUSTOMER],[],10,4,2)
+    event=inbound(repo,"demo-provider-failure","Suggest a beginner project")
+    calls=[]
+    def generate(**kwargs):
+        calls.append(kwargs)
+        if status is None:
+            raise httpx.ConnectError("synthetic transport failure")
+        raise errors.APIError(status,{"error":{"message":"synthetic provider error"}})
+    provider=GeminiProvider.__new__(GeminiProvider)
+    provider.client=SimpleNamespace(models=SimpleNamespace(generate_content=generate))
+    provider.model,provider.config="fixture-model",None
+    with httpx.Client(transport=httpx.MockTransport(lambda _:pytest.fail("unexpected Meta request"))) as transport:
+        assert cycle(repo,MetaClient(MetaSettings(BUSINESS,"fixture"),transport),ai_settings(),provider)=="failure"
+    draft=turn(repo,event)
+    assert len(calls)==1 and draft["reason"]==reason and draft["provider_http_status"]==status
+    assert draft["provider_requested"] and draft["dispatch_at"] is None
+    with repo.connect() as db:
+        result=db.execute("select stopped_at,reason,inference_used,outbound_used from autonomous_windows where id=%s",(window["id"],)).fetchone()
+    assert result["stopped_at"] and result["reason"]=="provider_failure"
+    assert (result["inference_used"],result["outbound_used"])==(1,0)
+
+
+def test_autonomous_guard_refusal_never_reaches_provider(repo):
+    from backend.autonomous import _ScopedInference,arm,cancel
+
+    window=arm(repo,BUSINESS,[CUSTOMER],[],10,4,2)
+    event=inbound(repo,"demo-guard-failure","Suggest a beginner project")
+    with repo.connect() as db:
+        row=db.execute("select * from webhook_events where id=%s",(event,)).fetchone()
+    fake=FakeAI()
+    cancel(repo,BUSINESS)
+    assert process_turn(repo,BUSINESS,ai_settings(),_ScopedInference(repo,BUSINESS,window["id"],row,fake),event_id=event)
+    assert turn(repo,event)["reason"]=="local_inference_guard" and not fake.context
+
+
 def test_demo_human_takeover_and_post_cutoff_comments(repo):
     from backend.autonomous import arm,cycle
     assert repo.set_rule_enabled(BUSINESS,SAMPLE_RULE,True)

@@ -65,7 +65,7 @@ class _ScopedInference:
                                 AND (newer.occurred_at,newer.id)>(m.occurred_at,m.event_id))""",
                                (self.event["id"],self.account)).fetchone()
             if not window or window["id"]!=self.window_id or not current or not _fresh(self.event["received_at"],window):
-                raise ProviderFailure("provider_error")
+                raise ProviderFailure("local_inference_guard")
         return self.provider.generate(context)
 
 

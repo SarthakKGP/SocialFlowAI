@@ -148,6 +148,7 @@ def process_turn(repo, account, settings, provider, *, customer=None,event_id=No
         return True
     fields={}
     intent=None
+    provider_http_status=None
     try:
         decision=ReplyDecision.model_validate_json(provider.generate(context))
         reply,human=render(decision,context["knowledge"],consent=context["consent"],
@@ -159,7 +160,10 @@ def process_turn(repo, account, settings, provider, *, customer=None,event_id=No
         reply,human,reason=FALLBACK,True,"invalid_model_output"
     except ProviderFailure as error:
         reply,human=FALLBACK,True
-        reason=str(error) if str(error) in {"timeout","provider_quota","provider_error"} else "provider_error"
+        reason=str(error) if str(error) in {
+            "timeout","provider_quota","provider_auth","provider_transport","provider_api_failure","local_inference_guard",
+        } else "provider_error"
+        provider_http_status=error.http_status
     with repo.connect() as db:
         conversation=db.execute("""
             SELECT c.*,m.occurred_at FROM conversations c JOIN messages m ON m.conversation_id=c.id
@@ -178,7 +182,7 @@ def process_turn(repo, account, settings, provider, *, customer=None,event_id=No
             db.execute("UPDATE conversations SET status='needs_attention',updated_at=now() WHERE id=%s",
                        (conversation["id"],))
         db.execute("""UPDATE conversation_turns SET status=%s,reason=%s,reply=%s,intent=%s,
-                    needs_human=%s,updated_at=now() WHERE event_id=%s AND status='generating'""",
-                   (status,reason,reply,intent,human,event))
-    emit("conversation_turn",event_id=event,outcome=status,reason=reason)
+                    needs_human=%s,provider_http_status=%s,updated_at=now() WHERE event_id=%s AND status='generating'""",
+                   (status,reason,reply,intent,human,provider_http_status,event))
+    emit("conversation_turn",event_id=event,outcome=status,reason=reason,provider_http_status=provider_http_status)
     return True
