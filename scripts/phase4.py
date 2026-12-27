@@ -12,6 +12,7 @@ from backend.config import ConfigError,MetaSettings,database_url,env_reader
 from backend.conversation_ai import AISettings,GeminiProvider
 from backend.diagnostics import emit
 from backend.events import numeric_id
+from backend.meta import MetaClient
 from backend.repository import Repository
 
 
