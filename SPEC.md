@@ -14,6 +14,8 @@ Phase 4 adds exact-message, one-attempt browser replies for the designated test 
 
 ## Acceptance criteria
 
+Phase 6 adds structured campaign planning with separate generation, review and attribution activation. Lead priorities use consented local evidence and configurable weights. Campaign conversion uses a single explicitly attributed cohort. Campaign actions do not grant permissions to publish or dispatch.
+
 | ID | Feature | Acceptance criteria |
 | --- | --- | --- |
 | F00 | Foundation | A local launch and GET /api/health return 200 with status ok without Meta credentials. Missing or malformed diagnostic settings cause an actionable exit before any network call. |

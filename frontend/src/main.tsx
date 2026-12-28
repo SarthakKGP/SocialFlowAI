@@ -9,6 +9,7 @@ import { LeadsPage } from './leads'
 import { Overview } from './overview'
 import { Badge, Failure, Loading } from './ui'
 import { PublisherPage } from './publisher'
+import { CampaignAnalytics, CampaignBuilder } from './growth'
 import { AutomationPage, SettingsPage, useSystem } from './workspace'
 import './styles.css'
 
@@ -18,6 +19,8 @@ const sections = [
   { url: '/leads', label: 'Lead Management', icon: Users },
   { url: '/automation', label: 'Automation Studio', icon: Zap },
   { url: '/publisher', label: 'Content Publisher', icon: Clapperboard },
+  { url: '/campaigns', label: 'Campaign Builder', icon: Activity },
+  { url: '/campaign-analytics', label: 'Campaign Analytics', icon: LayoutDashboard },
   { url: '/settings', label: 'Settings', icon: Settings },
 ]
 
@@ -61,7 +64,7 @@ function Workspace() {
     <div className="workspace"><div className="topbar"><div className="breadcrumb"><button aria-expanded={menu} className="icon-button menu-toggle" aria-label="Toggle navigation" onClick={() => setMenu(!menu)}><Menu size={21} /></button><span>Workspace</span><ChevronLeft size={14} className="crumb-arrow" /><strong>{section?.label ?? 'Overview'}</strong></div><Badge tone={system.isSuccess ? 'green' : 'neutral'}><Radio size={13} /> {system.isSuccess ? 'Local backend online' : system.isPending ? 'Checking connection' : 'Backend unavailable'}</Badge></div>
       <main className="content" id="main-content" tabIndex={-1}>
         {logout.error && <Failure error={logout.error} />}
-        <Routes><Route index element={<Overview />} /><Route path="inbox" element={<InboxPage notify={setNotice} />} /><Route path="leads" element={<LeadsPage />} /><Route path="automation" element={<AutomationPage notify={setNotice} />} /><Route path="publisher" element={<PublisherPage />} /><Route path="settings" element={<SettingsPage logout={() => logout.mutate()} />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>
+        <Routes><Route index element={<Overview />} /><Route path="inbox" element={<InboxPage notify={setNotice} />} /><Route path="leads" element={<LeadsPage />} /><Route path="automation" element={<AutomationPage notify={setNotice} />} /><Route path="publisher" element={<PublisherPage />} /><Route path="campaigns" element={<CampaignBuilder />} /><Route path="campaign-analytics" element={<CampaignAnalytics />} /><Route path="settings" element={<SettingsPage logout={() => logout.mutate()} />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>
       </main>
     </div>
     {notice && <div className="toast" role="status"><CircleHelp size={18} />{notice}</div>}

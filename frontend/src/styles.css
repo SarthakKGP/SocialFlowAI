@@ -122,6 +122,9 @@ input::placeholder,textarea::placeholder { color: #9da0b8; }
 .review-row p { margin-top: 5px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
 .filters { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
 .filters .search { width: min(300px,100%); }
+.format-choice { display: inline-flex; align-items: center; gap: 5px; text-transform: capitalize; }
+.format-choice input { width: auto; }
+.sidebar nav { overflow-y: auto; }
 .table-scroll { overflow: auto; }
 table { width: 100%; border-collapse: collapse; min-width: 690px; font-size: 13px; }
 th,td { text-align: left; padding: 11px 9px; border-bottom: 1px solid var(--border); }

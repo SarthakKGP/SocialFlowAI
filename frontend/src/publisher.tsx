@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarDays, Image, UploadCloud } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api, when, words } from './api'
 import { Badge, Dialog, Empty, Failure, Heading, Loading, Panel } from './ui'
 
@@ -19,6 +20,12 @@ function encoded(file: File): Promise<string> {
 }
 
 export function PublisherPage() {
+  const [params] = useSearchParams()
+  const campaign=Number(params.get('campaign'))
+  const revision=Number(params.get('revision'))
+  const idea=Number(params.get('idea'))
+  const prefill=useQuery({queryKey:['publisher-prefill',campaign,revision,idea],enabled:Boolean(campaign&&revision&&params.has('idea')),
+    queryFn:()=>api<{format:Kind;caption:string}>(`/growth/campaigns/${campaign}/content/${idea}?revision=${revision}`)})
   const [kind,setKind] = useState<Kind>('image')
   const [caption,setCaption] = useState('')
   const [file,setFile] = useState<File | null>(null)
@@ -54,6 +61,8 @@ export function PublisherPage() {
   }
   return <><Heading title="Content Publisher" detail="Prepare Instagram media and schedule it for separate approval." /><div className="overview-grid">
     <Panel title="Create publishing draft" action={<UploadCloud size={18} className="muted" />}>
+      {prefill.error&&<Failure error={prefill.error}/>}
+      {prefill.data&&<button className="button secondary mb-3" onClick={()=>{setKind(prefill.data.format);setCaption(prefill.data.caption);setFile(null)}}>Use reviewed campaign suggestion</button>}
       <form className="stack" onSubmit={event=>{event.preventDefault();upload.mutate()}}>
         <label>Content type<select value={kind} onChange={e=>{setKind(e.target.value as Kind);setFile(null);upload.reset()}}>{Object.entries(labels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
         <label>Media file<input key={`${kind}-${upload.isSuccess}`} type="file" accept={kind==='image'?'image/jpeg':kind==='reel'?'video/mp4,video/quicktime':'image/jpeg,video/mp4,video/quicktime'} onChange={e=>setFile(e.target.files?.[0]??null)} /></label>

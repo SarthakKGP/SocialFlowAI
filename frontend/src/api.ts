@@ -26,7 +26,7 @@ export function query(options: Record<string, string | number>) {
 
 export type Conversation = { id: number; status: string; last_inbound_at: string; automation_paused: boolean; human_takeover: boolean; lead_id: number | null; lead_name: string | null }
 export type Message = { event_id: number; direction: 'inbound' | 'outbound'; text: string | null; recorded_at: string; status: string; http_status: number | null; source?: 'customer' | 'ai' | 'manual' }
-export type Lead = { conversation_id: number; name: string | null; email: string | null; phone: string | null; interest: string | null; experience: string | null; requirements: string | null; status: string; updated_at: string }
+export type Lead = { conversation_id: number; name: string | null; email: string | null; phone: string | null; interest: string | null; experience: string | null; requirements: string | null; status: string; updated_at: string; score?: number; band?: 'cold' | 'warm' | 'hot'; factors?: Record<string,number> }
 export type OverviewData = {
   conversations: number; leads: number; inbound: number; sent_dms: number; sent_comment_replies: number; sent_public_replies?: number; sent_private_replies?: number;
   inference_requests: number; drafts: number; automation_enabled: boolean; dry_run: boolean;
@@ -62,7 +62,7 @@ export function leadCsv(leads: Lead[]) {
     return '"' + safe.replaceAll('"', '""') + '"'
   }
   return [
-    ['Conversation', 'Name', 'Email', 'Phone', 'Interest', 'Experience', 'Learning goal', 'Status'],
-    ...leads.map(lead => [lead.conversation_id, lead.name, lead.email, lead.phone, lead.interest, lead.experience, lead.requirements, lead.status]),
+    ['Conversation', 'Name', 'Email', 'Phone', 'Interest', 'Experience', 'Learning goal', 'Status', 'Score', 'Priority'],
+    ...leads.map(lead => [lead.conversation_id, lead.name, lead.email, lead.phone, lead.interest, lead.experience, lead.requirements, lead.status,lead.score??null,lead.band??null]),
   ].map(row => row.map(escape).join(',')).join('\r\n')
 }

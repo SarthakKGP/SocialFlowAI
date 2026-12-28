@@ -8,6 +8,13 @@
 | 3 | Local implementation ready for review | Responsive dashboard, smart inbox, lead browsing and export, automation studio, system settings and local reply review. |
 | 4 | Local implementation ready for review | Controlled manual DM and autonomous demo, image/Reel/Story publishing contracts, and persistent scheduling. Live verification awaits explicit approval. |
 | 5 | Planned | Activity, analytics, resilience and assignment demonstration. |
+| 6 | Local implementation ready for review | Campaign Builder, lead intelligence and explicit-attribution Campaign Analytics. |
+
+## Phase 6 AI Growth Studio
+
+- Campaigns support mock generation, editable revisions, independent review and attribution activation. Reviewed plans can create disabled rules or prefill a local publishing draft. Gemini generation remains a separate approved CLI action.
+- Lead scores use consented evidence and configurable weights. Operators can filter and sort priorities, inspect explanations and update lead status with an audit record.
+- Analytics counts explicitly attributed trigger participants and their linked conversion events. Unattributed activity is shown separately. Existing application records were preserved by migration 009.
 
 ## Phase 2 completion
 

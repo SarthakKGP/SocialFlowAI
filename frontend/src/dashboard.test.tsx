@@ -10,6 +10,7 @@ import { Messages } from './inbox'
 import { LeadsPage, LeadTable } from './leads'
 import { Overview } from './overview'
 import { PublisherPage } from './publisher'
+import { analyticsCsv, analyticsMetrics, CampaignAnalytics, CampaignBuilder } from './growth'
 
 const lead: Lead = { conversation_id: 1, name: 'Synthetic Lead', email: null, phone: null, interest: 'Python', experience: null, requirements: null, status: 'new', updated_at: '2026-01-01T00:00:00Z' }
 const metrics: OverviewData = { conversations: 7, leads: 2, inbound: 25, sent_dms: 3, sent_comment_replies: 5,
@@ -115,5 +116,23 @@ describe('local operator dashboard', () => {
     const eligible = await screen.findByText('Story #3')
     expect(within(eligible.closest('li')!).getByRole('button',{name:'Reschedule'})).toBeEnabled()
     expect(screen.getAllByRole('button',{name:'Reschedule'})).toHaveLength(1)
+  })
+
+  it('starts campaign planning in mock mode and shows an empty campaign list', async () => {
+    vi.stubGlobal('fetch',vi.fn().mockImplementation(async()=>json([])))
+    mount(<CampaignBuilder />)
+    expect(await screen.findByText('No campaigns yet')).toBeVisible()
+    expect(screen.getByRole('button',{name:'Generate mock campaign'})).toBeVisible()
+    expect(screen.getByLabelText('Verified facts')).toBeVisible()
+  })
+
+  it('keeps analytics empty until a campaign is selected and exports exact counters', async () => {
+    vi.stubGlobal('fetch',vi.fn().mockResolvedValue(json([])))
+    mount(<CampaignAnalytics />)
+    expect(await screen.findByText('Select a campaign',{selector:'h3'})).toBeVisible()
+    expect(screen.getByRole('button',{name:'Export CSV'})).toBeDisabled()
+    const counters=Object.fromEntries(Object.keys(analyticsMetrics).map(key=>[key,key==='participants'?2:0])) as Parameters<typeof analyticsCsv>[0]
+    expect(analyticsCsv(counters)).toContain('"Trigger participants",2')
+    expect(analyticsCsv(counters)).toContain('"Unattributed account events",0')
   })
 })

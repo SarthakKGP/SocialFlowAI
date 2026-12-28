@@ -54,6 +54,10 @@ See the [Phase 3 plan](PHASE3_PLAN.md) for the dashboard foundation.
 
 Smart Inbox supports operator-reviewed manual delivery for the designated test customer. A separate, opt-in worker supports bounded comment replies and message inference for explicitly approved testers. Content Publisher validates and stores uploads, prepares publishing approvals, and tracks scheduled jobs and delivery outcomes. The existing PowerShell launch commands apply the additive migration and build the dashboard. See the [Phase 4 runbook](PHASE4_RUNBOOK.md) for launch, account and media checks, and approval gates for every live test. Phase 4 provider operations are covered locally with mocks. Live Phase 4 delivery and publishing remain unverified.
 
+## Phase 6 AI Growth Studio
+
+The local **AI Growth Studio** adds editable campaigns, consent-scoped lead priorities and campaign funnel analytics. Follow the [Phase 6 runbook](PHASE6_RUNBOOK.md) for an offline mock demonstration and the separately approved one-shot Gemini procedure.
+
 ## Verify Meta connectivity
 
 Use your existing `.env`. On a new checkout, copy [.env.example](.env.example) to `.env` and populate it locally. The diagnostic reads the project-root file and gives process environment variables precedence.

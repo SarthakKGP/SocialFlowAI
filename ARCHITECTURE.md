@@ -37,6 +37,8 @@ The publishing worker advances one claimed job step at a time with PostgreSQL ro
 
 ## Proposed data model
 
+Growth Studio uses account-scoped campaign revisions, explicit event and conversation links, a shared reservation view for Gemini quotas, and audited lead status transitions. Lead scores are calculated from current recorded evidence and need no inference. Campaign context is untrusted planning input and cannot become a new source of business facts or consent.
+
 | Entities | Keys and relationships |
 | --- | --- |
 | Workspaces, members, Instagram accounts | Account belongs to a workspace. Membership grants operator roles. An account stores provider ID and a credential reference. Cross-workspace references are rejected. |

@@ -17,3 +17,6 @@
 | F31 | `backend/publishing.py`, `scripts/phase4.py`, migration 006 | UTC approval, persisted processing, atomic claims, cancellation boundary and one-attempt provider writes are implemented. Mock concurrency and expiry checks passed. Rescheduling is supported by cancelling and creating a newly reviewed job. Production availability and provider reconciliation remain operational checks. |
 | F40 | Phase 3 PostgreSQL aggregates and overview, Phase 5 advanced analytics | Partial. Fixture comparisons verify account metrics and UTC daily inbound totals. Advanced attribution and reporting remain planned. |
 | F41 | Phases 1–5 authorization, privacy and provider policy | Invalid signature rejection, access isolation, retention and deletion, expired window and limit tests. |
+| Growth planning | `backend/growth.py`, `scripts/phase6.py`, migration 009 | Mock generation, structured validation, revision review, disabled rule creation and publisher prefill. Real campaign inference awaits separate approval. |
+| Lead priorities | `backend/lead_intelligence.py` | Consent-scoped evidence factors, filters, priority bands and audited status updates. |
+| Campaign funnel | `backend/growth.py`, explicit links, dashboard analytics | Tests compare unique-customer denominators, event counts and unattributed activity. No historical attribution is inferred. |
