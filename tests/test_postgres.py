@@ -452,6 +452,120 @@ def test_media_origin_restricts_path_signature_and_processing_state(repo,monkeyp
     asyncio.run(verify())
 
 
+def growth_brief():
+    from backend.growth import Brief
+    return Brief(business="Fixture course",objective="Teach basics",audience="Test learners",description="Course preview",
+                 facts="Synthetic facts",tone="Friendly",duration=7,formats=["image","story"])
+
+
+def test_campaign_generation_review_edit_and_disabled_rule(repo,dashboard_client):
+    from backend.growth import mock_plan
+    connect,login,origin=dashboard_client
+    brief=growth_brief()
+    async def verify():
+        async with connect() as browser:
+            prefix="/api/growth/campaigns"
+            assert (await browser.post(prefix+"/mock",headers=origin,json=brief.model_dump())).status_code==401
+            assert (await login(browser)).status_code==204
+            created=await browser.post(prefix+"/mock",headers=origin,json=brief.model_dump())
+            assert created.status_code==201
+            base=f"{prefix}/{created.json()['id']}"
+            assert (await browser.post(base+"/activate",headers=origin,json={"revision":1})).status_code==409
+            assert (await browser.get(base+"/content/0?revision=1")).status_code==404
+            plan=mock_plan(brief).model_dump()
+            plan["ideas"][0]["caption"]="Edited fixture caption"
+            assert (await browser.patch(base,headers=origin,json={"revision":1,"plan":plan})).status_code==200
+            assert (await browser.post(base+"/review",headers=origin,json={"revision":1})).status_code==409
+            assert (await browser.post(base+"/review",headers=origin,json={"revision":2})).status_code==200
+            assert (await browser.get(base+"/content/0?revision=2")).json()["caption"]=="Edited fixture caption"
+            assert (await browser.post(base+"/rule-draft",headers=origin,json={"revision":2})).status_code==201
+            assert (await browser.post(base+"/rule-draft",headers=origin,json={"revision":2})).status_code==409
+            assert (await browser.post(base+"/activate",headers=origin,json={"revision":2})).status_code==200
+    asyncio.run(verify())
+    with repo.connect() as db:
+        assert db.execute("select enabled from automation_rules where name like 'Campaign %'").fetchone()["enabled"] is False
+        assert not db.execute("select 1 from publishing_jobs").fetchone()
+        assert not db.execute("select 1 from growth_inferences").fetchone()
+        assert not repo.settings(db)["automation_enabled"]
+
+
+def test_campaign_gemini_reservations_and_invalid_output(repo):
+    from backend.growth import create_campaign,mock_plan
+    brief=growth_brief()
+    class Fixture:
+        def __init__(self,valid):
+            self.valid=valid
+            self.calls=0
+        def generate(self,context):
+            self.calls+=1
+            assert context["brief"]["facts"]=="Synthetic facts"
+            return mock_plan(brief).model_dump_json() if self.valid else '{"send_now":true}'
+    bad=Fixture(False)
+    with pytest.raises(ProviderFailure,match="invalid_model_output"):
+        create_campaign(repo,BUSINESS,brief,bad,ai_settings())
+    good=Fixture(True)
+    create_campaign(repo,BUSINESS,brief,good,ai_settings())
+    with pytest.raises(ProviderFailure,match="local_quota"):
+        create_campaign(repo,BUSINESS,brief,good,ai_settings(minute_budget=2))
+    assert bad.calls==good.calls==1
+    with repo.connect() as db:
+        assert [x["outcome"] for x in db.execute("select outcome from growth_inferences order by id")]==["failed","completed"]
+
+
+def test_scoring_consent_status_and_explanations(repo,dashboard_client):
+    inbound(repo,"score-opt-in",CONSENT)
+    process_turn(repo,BUSINESS,ai_settings(),FakeAI())
+    event=inbound(repo,"score-lead","I want to enroll. How much is the course? My email is learner@example.test.")
+    process_turn(repo,BUSINESS,ai_settings(),FakeAI(lead={"email":"learner@example.test"}))
+    inbound(repo,"score-engagement","Could you explain the course curriculum?")
+    connect,login,origin=dashboard_client
+    async def verify():
+        async with connect() as browser:
+            await login(browser)
+            response=await browser.get("/api/growth/leads?sort=score&band=hot")
+            assert response.status_code==200
+            rows=response.json()
+            assert len(rows)==1 and rows[0]["score"]==100
+            assert set(rows[0]["factors"])=={"intent","product","pricing","engagement","contact","consent"}
+            cid=rows[0]["conversation_id"]
+            assert (await browser.patch(f"/api/growth/leads/{cid}/status",headers=origin,json={"status":"qualified"})).status_code==200
+            assert (await browser.get("/api/growth/leads?status=closed")).json()==[]
+            with repo.connect() as db:
+                assert db.execute("select new_status from lead_status_audit").fetchone()["new_status"]=="qualified"
+                assert db.execute("select id from webhook_events where id=%s",(event,)).fetchone()
+    asyncio.run(verify())
+
+
+def test_campaign_funnel_deduplicates_and_excludes_unattributed(repo,dashboard_client):
+    from backend.growth import create_campaign
+    campaign=create_campaign(repo,BUSINESS,growth_brief())["id"]
+    first=run_comment(repo,comment("fixture-comment-1"))["id"]
+    second=run_comment(repo,comment("fixture-comment-2"))["id"]
+    response=inbound(repo,"fixture-response","Can you tell me more?")
+    unrelated=inbound(repo,"unrelated-response","I am a different customer",customer="901")
+    with repo.connect() as db:
+        db.execute("update growth_campaigns set state='active' where id=%s",(campaign,))
+        for event in (first,second):
+            db.execute("""insert into outbound_message_attempts(event_id,action,outcome,started_at,finished_at)
+                        select %s,'private','sent',received_at,received_at from webhook_events where id=%s""",(event,event))
+        # Explicitly order the inbound DM after the comment for fixture portability.
+        db.execute("update webhook_events set received_at=now() where id=%s",(response,))
+    connect,login,origin=dashboard_client
+    async def verify():
+        async with connect() as browser:
+            await login(browser)
+            base=f"/api/growth/campaigns/{campaign}/link"
+            for event in (first,second,response):
+                assert (await browser.post(base,headers=origin,json={"event_id":event})).status_code==201
+            assert (await browser.post(base,headers=origin,json={"event_id":first})).status_code==409
+            result=await browser.get(f"/api/growth/analytics?campaign_id={campaign}")
+            assert result.status_code==200
+            counters=result.json()
+            assert [counters[key] for key in ("participants","trigger_comments","private_customers","responding_customers","successful_attempts","unattributed_events")]==[1,2,1,1,2,1]
+            assert unrelated
+    asyncio.run(verify())
+
+
 @pytest.fixture
 def repo():
     dsn = os.environ.get("TEST_DATABASE_URL")

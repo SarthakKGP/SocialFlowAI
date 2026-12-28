@@ -18,6 +18,8 @@ from backend.conversation_ai import AISettings
 from backend.events import numeric_id
 from backend.operator_api import _query, operator, router
 from backend.phase4_api import review_digest, router as phase4_router
+from backend.growth import router as growth_router
+from backend.lead_intelligence import router as intelligence_router
 from backend.repository import Repository
 
 ORIGIN = "http://127.0.0.1:8010"
@@ -28,6 +30,8 @@ PASSWORD_FILE = ENV_FILE.with_name(".env.dashboard")
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(router)
 app.include_router(phase4_router)
+app.include_router(growth_router)
+app.include_router(intelligence_router)
 _sessions: dict[str, float] = {}
 _lock = Lock()
 _failures = 0
@@ -190,9 +194,9 @@ def system(auth=Depends(dashboard_operator)):
         WITH account AS (SELECT %s::text AS id) SELECT automation_enabled,dry_run,blocked_until,
         EXISTS(SELECT 1 FROM instagram_accounts JOIN account USING (id)) AS account_registered,
         (SELECT max(received_at) FROM webhook_events WHERE account_id=(SELECT id FROM account)) AS last_webhook,
-        (SELECT count(*) FROM conversation_turns WHERE provider_requested AND scheduled_at>=now()-interval '1 minute') AS requests_minute,
-        (SELECT count(*) FROM conversation_turns WHERE provider_requested AND scheduled_at>=now()-interval '24 hours') AS requests_day,
-        EXISTS(SELECT 1 FROM conversation_turns WHERE provider_requested AND reason='provider_quota'
+        (SELECT count(*) FROM inference_budget_entries WHERE scheduled_at>=now()-interval '1 minute') AS requests_minute,
+        (SELECT count(*) FROM inference_budget_entries WHERE scheduled_at>=now()-interval '24 hours') AS requests_day,
+        EXISTS(SELECT 1 FROM inference_budget_entries WHERE reason='provider_quota'
                AND scheduled_at>=now()-interval '24 hours') AS quota_paused,
         EXISTS(SELECT 1 FROM controlled_live_tests WHERE stopped_at IS NULL AND expires_at>now()) OR
         EXISTS(SELECT 1 FROM conversation_approvals WHERE stopped_at IS NULL AND expires_at>now()) OR
@@ -360,7 +364,7 @@ app.mount("/assets", StaticFiles(directory=DIST / "assets", check_dir=False))
 
 @app.get("/{client_path:path}")
 def index(client_path: str):
-    if client_path not in {"", "inbox", "leads", "automation", "publisher", "settings"}:
+    if client_path not in {"", "inbox", "leads", "automation", "publisher", "settings","campaigns","campaign-analytics"}:
         raise HTTPException(404)
     if not (DIST / "index.html").is_file():
         raise HTTPException(503, "Build the dashboard before launching it")

@@ -59,9 +59,12 @@ def _context(db, row, settings, consent):
         text = hide_details(item["text"])[:remaining]
         selected.append({"role":item["role"],"text":text})
         remaining -= len(text)
+    campaign=db.execute("""SELECT left(g.plan->>'objective',300) AS objective,g.plan->'questions' AS questions
+        FROM growth_conversations gc JOIN growth_campaigns g ON g.id=gc.campaign_id
+        WHERE gc.conversation_id=%s AND g.account_id=%s AND g.state='active'""",(row["id"],row["account_id"])).fetchone()
     return {"history":list(reversed(selected)),"latest_customer_message":latest,"consent":consent,
             "knowledge":customer_knowledge(settings.knowledge.model_dump(exclude_none=True)),
-            "educational_guidance":GENERAL_GUIDANCE}
+            "educational_guidance":GENERAL_GUIDANCE,"campaign_context":campaign}
 
 
 def _claim(repo, account, settings, customer, event_id=None):
@@ -109,8 +112,7 @@ def _claim(repo, account, settings, customer, event_id=None):
         usage=db.execute("""
             SELECT count(*) FILTER (WHERE scheduled_at>=now()-interval '1 minute') AS minute,
                    count(*) AS daily, coalesce(bool_or(reason='provider_quota'),false) AS quota_reached
-            FROM conversation_turns WHERE provider_requested
-              AND scheduled_at>=now()-interval '24 hours'
+            FROM inference_budget_entries WHERE scheduled_at>=now()-interval '24 hours'
         """).fetchone()
         if usage["quota_reached"] or usage["minute"]>=settings.minute_budget or usage["daily"]>=settings.daily_budget:
             reply=FALLBACK
