@@ -20,6 +20,8 @@ from backend.operator_api import _query, operator, router
 from backend.phase4_api import review_digest, router as phase4_router
 from backend.growth import router as growth_router
 from backend.lead_intelligence import router as intelligence_router
+from backend.knowledge_api import router as knowledge_router
+from backend.knowledge import MAX_BYTES as KNOWLEDGE_UPLOAD_LIMIT
 from backend.repository import Repository
 
 ORIGIN = "http://127.0.0.1:8010"
@@ -32,6 +34,7 @@ app.include_router(router)
 app.include_router(phase4_router)
 app.include_router(growth_router)
 app.include_router(intelligence_router)
+app.include_router(knowledge_router)
 _sessions: dict[str, float] = {}
 _lock = Lock()
 _failures = 0
@@ -49,6 +52,8 @@ async def local_boundary(request: Request, call_next):
         return JSONResponse({"detail": "Dashboard origin required"}, status_code=403)
     # Limit JSON bodies before validation without including details from them in errors.
     limit=43_000_000 if request.url.path=="/api/publisher/jobs" and request.method=="POST" else 16384
+    if request.url.path.startswith("/api/knowledge/profiles/") and "/documents" in request.url.path:
+        limit=((KNOWLEDGE_UPLOAD_LIMIT+2)//3)*4+4096
     if request.method in {"POST", "PATCH"} and (not request.headers.get("content-length", "").isdigit()
             or int(request.headers["content-length"]) > limit):
         return JSONResponse({"detail": "Request body exceeds dashboard limits"}, status_code=413)
@@ -364,7 +369,7 @@ app.mount("/assets", StaticFiles(directory=DIST / "assets", check_dir=False))
 
 @app.get("/{client_path:path}")
 def index(client_path: str):
-    if client_path not in {"", "inbox", "leads", "automation", "publisher", "settings","campaigns","campaign-analytics"}:
+    if client_path not in {"", "inbox", "leads", "automation", "publisher", "settings","campaigns","campaign-analytics","knowledge"}:
         raise HTTPException(404)
     if not (DIST / "index.html").is_file():
         raise HTTPException(503, "Build the dashboard before launching it")

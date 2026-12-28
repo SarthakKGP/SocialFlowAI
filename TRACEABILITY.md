@@ -20,3 +20,4 @@
 | Growth planning | `backend/growth.py`, `scripts/phase6.py`, migration 009 | Mock generation, structured validation, revision review, disabled rule creation and publisher prefill. Real campaign inference awaits separate approval. |
 | Lead priorities | `backend/lead_intelligence.py` | Consent-scoped evidence factors, filters, priority bands and audited status updates. |
 | Campaign funnel | `backend/growth.py`, explicit links, dashboard analytics | Tests compare unique-customer denominators, event counts and unattributed activity. No historical attribution is inferred. |
+| Knowledge Hub | `backend/knowledge.py`, protected profile routes, migration 010 and conversation renderer | Tests cover extraction, profile isolation, deduplication, replacement, deletion, similarity thresholds, conflict handling, untrusted input and saved source references. Live grounded inference requires separate approval. |

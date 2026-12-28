@@ -12,6 +12,8 @@
 
 ## Phase 6 AI Growth Studio
 
+- Knowledge Hub adds configurable business profiles, local file extraction and indexing, a retrieval playground, and evidence-linked chatbot drafts. The feature is ready for local review. Live grounded inference remains separately gated.
+
 - Campaigns support mock generation, editable revisions, independent review and attribution activation. Reviewed plans can create disabled rules or prefill a local publishing draft. Gemini generation remains a separate approved CLI action.
 - Lead scores use consented evidence and configurable weights. Operators can filter and sort priorities, inspect explanations and update lead status with an audit record.
 - Analytics counts explicitly attributed trigger participants and their linked conversion events. Unattributed activity is shown separately. Existing application records were preserved by migration 009.

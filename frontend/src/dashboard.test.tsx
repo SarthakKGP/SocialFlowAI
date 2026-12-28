@@ -10,6 +10,7 @@ import { Messages } from './inbox'
 import { LeadsPage, LeadTable } from './leads'
 import { Overview } from './overview'
 import { PublisherPage } from './publisher'
+import { KnowledgeHub } from './knowledge'
 import { analyticsCsv, analyticsMetrics, CampaignAnalytics, CampaignBuilder } from './growth'
 
 const lead: Lead = { conversation_id: 1, name: 'Synthetic Lead', email: null, phone: null, interest: 'Python', experience: null, requirements: null, status: 'new', updated_at: '2026-01-01T00:00:00Z' }
@@ -25,6 +26,13 @@ const json = (value: object, status = 200) => new Response(JSON.stringify(value)
 afterEach(() => vi.unstubAllGlobals())
 
 describe('local operator dashboard', () => {
+  it('shows a Knowledge Hub empty state and an editable profile form', async () => {
+    vi.stubGlobal('fetch',vi.fn().mockImplementation(async()=>json([])))
+    mount(<KnowledgeHub />)
+    expect(await screen.findByText('No business profiles')).toBeVisible()
+    expect(screen.getByLabelText('Business name')).toBeRequired()
+    expect(screen.getByLabelText('FAQs')).toBeVisible()
+  })
   it('renders live metric totals from the response and shows an honest chart empty state', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(metrics)))
     mount(<Overview />)

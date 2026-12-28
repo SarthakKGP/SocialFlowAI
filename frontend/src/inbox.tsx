@@ -13,6 +13,7 @@ export function Messages({ items, onReviewDraft }: { items: Message[]; onReviewD
   return <ol className="messages" aria-label="Conversation history">{chronological(items).filter(message => message.text).map(message => <li key={`${message.event_id}-${message.direction}-${message.source}`} className={message.direction}>
     <div className="message-meta"><strong>{message.direction === 'inbound' ? 'Customer' : message.source === 'manual' ? 'Operator' : message.status === 'sent' ? 'SocialFlow AI' : 'AI draft'}</strong><time>{when(message.recorded_at)}</time></div>
     <div className="bubble">{message.text}</div>
+    {Boolean(message.knowledge_sources?.length) && <details className="muted text-sm"><summary>Knowledge sources</summary><ul>{message.knowledge_sources?.map(source=><li key={source.ref}>{source.source}{source.page?' · page '+source.page:''}{source.selected?' · used in reply':''}</li>)}</ul></details>}
     <div className="message-status"><Badge tone={message.status === 'sent' ? 'green' : message.direction === 'inbound' ? 'neutral' : 'purple'}>{words(message.status)}</Badge>
     {message.direction === 'outbound' && ['draft', 'dry_run'].includes(message.status) && <button className="text-link" onClick={() => onReviewDraft(message.event_id)}>Review draft</button>}</div>
   </li>)}</ol>

@@ -37,6 +37,8 @@ The publishing worker advances one claimed job step at a time with PostgreSQL ro
 
 ## Proposed data model
 
+Knowledge Hub extracts bounded text from local documents, normalizes and deduplicates uploads, and chunks them with overlap. PostgreSQL persists profile-scoped text with optional MiniLM vectors. The conversation worker retrieves bounded evidence before inference. Gemini returns a validated reference, and the server renders the selected excerpt. The operator can inspect source names and PDF pages in saved turns. Uploaded text cannot control provider access, consent, or dispatch.
+
 Growth Studio uses account-scoped campaign revisions, explicit event and conversation links, a shared reservation view for Gemini quotas, and audited lead status transitions. Lead scores are calculated from current recorded evidence and need no inference. Campaign context is untrusted planning input and cannot become a new source of business facts or consent.
 
 | Entities | Keys and relationships |

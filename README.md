@@ -58,6 +58,8 @@ Smart Inbox supports operator-reviewed manual delivery for the designated test c
 
 The local **AI Growth Studio** adds editable campaigns, consent-scoped lead priorities and campaign funnel analytics. Follow the [Phase 6 runbook](PHASE6_RUNBOOK.md) for an offline mock demonstration and the separately approved one-shot Gemini procedure.
 
+**Knowledge Hub** adds account-scoped business profiles, document indexing and a local retrieval playground. See the [Knowledge Hub runbook](KNOWLEDGE_RUNBOOK.md) for setup, indexing modes and the separately approved grounded inference procedure.
+
 ## Verify Meta connectivity
 
 Use your existing `.env`. On a new checkout, copy [.env.example](.env.example) to `.env` and populate it locally. The diagnostic reads the project-root file and gives process environment variables precedence.

@@ -25,7 +25,7 @@ export function query(options: Record<string, string | number>) {
 }
 
 export type Conversation = { id: number; status: string; last_inbound_at: string; automation_paused: boolean; human_takeover: boolean; lead_id: number | null; lead_name: string | null }
-export type Message = { event_id: number; direction: 'inbound' | 'outbound'; text: string | null; recorded_at: string; status: string; http_status: number | null; source?: 'customer' | 'ai' | 'manual' }
+export type Message = { event_id: number; direction: 'inbound' | 'outbound'; text: string | null; recorded_at: string; status: string; http_status: number | null; source?: 'customer' | 'ai' | 'manual'; knowledge_sources?: {ref:number;source:string;page:number|null;selected:boolean}[] }
 export type Lead = { conversation_id: number; name: string | null; email: string | null; phone: string | null; interest: string | null; experience: string | null; requirements: string | null; status: string; updated_at: string; score?: number; band?: 'cold' | 'warm' | 'hot'; factors?: Record<string,number> }
 export type OverviewData = {
   conversations: number; leads: number; inbound: number; sent_dms: number; sent_comment_replies: number; sent_public_replies?: number; sent_private_replies?: number;

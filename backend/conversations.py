@@ -4,12 +4,14 @@ import re
 from datetime import UTC, datetime, timedelta
 
 from pydantic import ValidationError
+from psycopg.types.json import Jsonb
 
 from backend.conversation_ai import (
     CONSENT, EMAIL, FALLBACK, GENERAL_GUIDANCE, REVOKE, ProviderFailure, ReplyDecision, customer_knowledge,
     render, supported_lead,
 )
 from backend.diagnostics import emit
+from backend.knowledge import KnowledgeError,retrieve
 
 
 def in_window(stamp, now=None):
@@ -62,9 +64,14 @@ def _context(db, row, settings, consent):
     campaign=db.execute("""SELECT left(g.plan->>'objective',300) AS objective,g.plan->'questions' AS questions
         FROM growth_conversations gc JOIN growth_campaigns g ON g.id=gc.campaign_id
         WHERE gc.conversation_id=%s AND g.account_id=%s AND g.state='active'""",(row["id"],row["account_id"])).fetchone()
+    previous=next((item["text"] for item in selected if item["role"]=="customer"),None)
+    try:
+        retrieval=retrieve(db,row["account_id"],hide_details(latest),previous=previous)
+    except KnowledgeError:
+        retrieval={"sources":[],"conflicting":False,"profile":{"unavailable":True},"mode":"lexical"}
     return {"history":list(reversed(selected)),"latest_customer_message":latest,"consent":consent,
-            "knowledge":customer_knowledge(settings.knowledge.model_dump(exclude_none=True)),
-            "educational_guidance":GENERAL_GUIDANCE,"campaign_context":campaign}
+            "knowledge":{} if retrieval["profile"] else customer_knowledge(settings.knowledge.model_dump(exclude_none=True)),
+            "educational_guidance":GENERAL_GUIDANCE,"campaign_context":campaign,"knowledge_hub":retrieval}
 
 
 def _claim(repo, account, settings, customer, event_id=None):
@@ -151,10 +158,15 @@ def process_turn(repo, account, settings, provider, *, customer=None,event_id=No
     fields={}
     intent=None
     provider_http_status=None
+    provenance=[]
     try:
         decision=ReplyDecision.model_validate_json(provider.generate(context))
-        reply,human=render(decision,context["knowledge"],consent=context["consent"],
+        retrieval=context["knowledge_hub"]
+        reply,human=render(decision,context["knowledge"],consent=context["consent"],retrieval=retrieval,
                            prior_customer=any(item["role"]=="customer" for item in context["history"]))
+        provenance=[{**{key:value for key,value in source.items() if key!="text"},
+                     "selected":decision.evidence_ref==source["ref"] and not human}
+                    for source in retrieval["sources"]]
         intent=decision.intent
         if context["consent"]:
             fields=supported_lead(decision.lead,context["latest_customer_message"])
@@ -184,7 +196,8 @@ def process_turn(repo, account, settings, provider, *, customer=None,event_id=No
             db.execute("UPDATE conversations SET status='needs_attention',updated_at=now() WHERE id=%s",
                        (conversation["id"],))
         db.execute("""UPDATE conversation_turns SET status=%s,reason=%s,reply=%s,intent=%s,
-                    needs_human=%s,provider_http_status=%s,updated_at=now() WHERE event_id=%s AND status='generating'""",
-                   (status,reason,reply,intent,human,provider_http_status,event))
+                    needs_human=%s,provider_http_status=%s,knowledge_sources=%s,updated_at=now()
+                    WHERE event_id=%s AND status='generating'""",
+                   (status,reason,reply,intent,human,provider_http_status,Jsonb(provenance),event))
     emit("conversation_turn",event_id=event,outcome=status,reason=reason,provider_http_status=provider_http_status)
     return True

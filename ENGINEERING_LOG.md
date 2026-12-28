@@ -2,6 +2,8 @@
 
 ## Phase 6 AI Growth Studio
 
+- Migration 010 introduces scoped Knowledge Hub profiles, documents, chunks and reply provenance. File processing and retrieval stay local. Gemini selects bounded source references, and the server renders evidence without embedding internal source labels in the customer reply.
+
 - Migration 009 added campaign revisions, shared Gemini request accounting, exclusive explicit attribution and lead status audit records. Before-and-after checks matched the existing publishing, inbox, conversation, lead, outbound and audit rows.
 - The local campaign builder generates a synthetic plan, separates review from attribution activation, and supports disabled rule creation and publisher prefill. The owner-approved Gemini command shares the conversation budget and preserves zero retries. It was not run in live mode during development.
 - Lead priorities use consent-scoped current evidence and configurable weights. Campaign charts count distinct attributed participants and preserve unattributed activity separately. Desktop and mobile Chrome smoke checks verified the new navigation, protected APIs, campaign empty states and scored lead rendering.

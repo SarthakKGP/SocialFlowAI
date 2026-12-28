@@ -14,6 +14,8 @@ Phase 4 adds exact-message, one-attempt browser replies for the designated test 
 
 ## Acceptance criteria
 
+Knowledge Hub acceptance covers account-scoped profiles, safe local PDF and text extraction, persistent indexing, replacement and delete, local retrieval diagnostics, and grounded replies with operator-visible provenance. A missing or cancelled embedding runtime may fall back to explicitly labelled lexical retrieval.
+
 Phase 6 adds structured campaign planning with separate generation, review and attribution activation. Lead priorities use consented local evidence and configurable weights. Campaign conversion uses a single explicitly attributed cohort. Campaign actions do not grant permissions to publish or dispatch.
 
 | ID | Feature | Acceptance criteria |
