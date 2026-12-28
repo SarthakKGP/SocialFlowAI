@@ -32,3 +32,13 @@ def test_media_capability_binds_job_and_expiry():
     key="fixture-only-key"*3
     assert len(signed_media(1,100,key))==64
     assert len({signed_media(1,100,key),signed_media(2,100,key),signed_media(1,101,key)})==3
+
+
+def test_each_schedule_revision_has_a_distinct_fingerprint_even_at_same_time():
+    from datetime import UTC, datetime
+    from backend.publishing import exact_job
+
+    job = {"account_id":"100","kind":"story","media_sha256":"fixture","caption":"",
+           "scheduled_at":datetime(2026,1,1,tzinfo=UTC)}
+    assert exact_job(job)==exact_job({**job,"schedule_revision":0})
+    assert len({exact_job({**job,"schedule_revision":n}) for n in range(3)})==3

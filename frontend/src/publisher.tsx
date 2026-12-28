@@ -5,7 +5,7 @@ import { api, when, words } from './api'
 import { Badge, Dialog, Empty, Failure, Heading, Loading, Panel } from './ui'
 
 type Kind = 'image' | 'reel' | 'story'
-type Job = { id: number; kind: Kind; mime: string; caption: string; media_sha256: string; state: string; scheduled_at: string | null; approved_at: string | null; created_at: string; outcome: string | null; http_status: number | null; meta_code: number | null }
+type Job = { id: number; kind: Kind; mime: string; caption: string; media_sha256: string; state: string; scheduled_at: string | null; approved_at: string | null; requests: number; created_at: string; outcome: string | null; http_status: number | null; meta_code: number | null }
 type Approval = { id: number; scheduled_at: string; approval_digest: string }
 const labels = { image: 'Image post', reel: 'Reel', story: 'Story' }
 
@@ -47,6 +47,7 @@ export function PublisherPage() {
   function listing(rows:Job[], history:boolean) {
     return rows.length ? <ul className="activity-list">{rows.map(job=><li key={job.id}><span className="small-icon"><Image size={17} /></span><div><strong>{labels[job.kind]} #{job.id}</strong><p>{job.scheduled_at ? when(job.scheduled_at) : when(job.created_at)}{job.outcome && ` · ${words(job.outcome)}`}{job.http_status && ` · HTTP ${job.http_status}`}{job.meta_code && ` · Meta code ${job.meta_code}`}</p><div className="actions mt-2">
       {job.state==='draft' && <button className="text-link" onClick={()=>setSelected(job)}>Review schedule</button>}
+      {job.state==='scheduled' && !job.approved_at && job.requests===0 && <button className="text-link" onClick={()=>setSelected(job)}>Reschedule</button>}
       {job.state==='scheduled' && !job.approved_at && <button className="text-link" onClick={()=>lookup.mutate(job.id)}>View approval details</button>}
       {!history && <button className="text-link" onClick={()=>{cancellation.reset();setCancel(job)}}>Cancel job</button>}
     </div></div><Badge tone={job.state==='published'?'green':job.state==='ambiguous'?'amber':'purple'}>{job.state==='scheduled'&&!job.approved_at?'Awaiting approval':words(job.state)}</Badge></li>)}</ul> : <Empty title={history?'No publishing history':'No scheduled content'} detail={history?'Completed, failed and cancelled jobs appear here.':'Upload a media file to prepare a post, Reel or Story.'} />
@@ -73,13 +74,14 @@ export function PublisherPage() {
 
 function ScheduleDialog({job,close,saved}:{job:Job;close:()=>void;saved:(value:Approval)=>void}) {
   const [time,setTime] = useState('')
-  const schedule = useMutation({mutationFn:(immediate:boolean)=>api<Approval>(`/publisher/jobs/${job.id}/schedule`,'POST',{scheduled_at:immediate ? null : new Date(time).toISOString()}),onSuccess:saved})
+  const rescheduling = job.state==='scheduled'
+  const schedule = useMutation({mutationFn:(immediate:boolean)=>api<Approval>(`/publisher/jobs/${job.id}/${rescheduling?'reschedule':'schedule'}`,'POST',{scheduled_at:immediate ? null : new Date(time).toISOString()}),onSuccess:saved})
   const source = `/api/publisher/jobs/${job.id}/media`
-  return <Dialog title={`Review ${labels[job.kind]} #${job.id}`} close={close}>
+  return <Dialog title={`${rescheduling?'Reschedule':'Review'} ${labels[job.kind]} #${job.id}`} close={close}>
     {job.mime==='image/jpeg'?<img src={source} alt="Saved media" className="max-h-64 w-full object-contain" />:<video src={source} controls aria-label="Saved video" className="max-h-64 w-full" />}
     {job.caption&&<p className="my-3 whitespace-pre-wrap">{job.caption}</p>}
     <form className="stack" onSubmit={event=>{event.preventDefault();if(time)schedule.mutate(false)}}><label>Scheduled time (local)<input type="datetime-local" value={time} onChange={event=>setTime(event.target.value)} /></label>
-      {schedule.error&&<Failure error={schedule.error} />}<div className="dialog-actions"><button type="button" className="button secondary" disabled={schedule.isPending} onClick={()=>schedule.mutate(true)}>Request publish now</button><button className="button primary" disabled={!time||schedule.isPending}>Request schedule</button></div>
+      {schedule.error&&<Failure error={schedule.error} />}<div className="dialog-actions">{!rescheduling&&<button type="button" className="button secondary" disabled={schedule.isPending} onClick={()=>schedule.mutate(true)}>Request publish now</button>}<button className="button primary" disabled={!time||schedule.isPending}>{rescheduling?'Save new time':'Request schedule'}</button></div>
     </form>
   </Dialog>
 }

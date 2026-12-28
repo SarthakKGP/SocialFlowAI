@@ -104,4 +104,16 @@ describe('local operator dashboard', () => {
     await userEvent.selectOptions(screen.getByRole('combobox',{name:'Content type'}),'story')
     expect(screen.queryByRole('textbox',{name:'Caption'})).not.toBeInTheDocument()
   })
+
+  it('offers rescheduling only for unapproved and unattempted scheduled jobs', async () => {
+    const draft = { kind: 'story', mime: 'image/jpeg', state: 'scheduled', approved_at: null, requests: 0,
+      created_at: '2026-01-01T00:00:00Z', scheduled_at: '2026-01-01T01:00:00Z' }
+    vi.stubGlobal('fetch',vi.fn().mockResolvedValue(json([
+      { ...draft, id: 3 }, { ...draft, id: 4, approved_at: draft.created_at }, { ...draft, id: 5, requests: 1 },
+    ])))
+    mount(<PublisherPage />)
+    const eligible = await screen.findByText('Story #3')
+    expect(within(eligible.closest('li')!).getByRole('button',{name:'Reschedule'})).toBeEnabled()
+    expect(screen.getAllByRole('button',{name:'Reschedule'})).toHaveLength(1)
+  })
 })

@@ -51,7 +51,7 @@ def manual_status(auth=Depends(operator)):
     return {"enabled":env_reader()("PHASE4_MANUAL_LIVE")=="on"}
 
 
-PUBLISH_COLUMNS="""id,kind,mime,caption,media_sha256,state,scheduled_at,approved_at,created_at,
+PUBLISH_COLUMNS="""id,kind,mime,caption,media_sha256,state,scheduled_at,approved_at,created_at,requests,
                   updated_at,outcome,http_status,meta_code"""
 
 
@@ -113,10 +113,40 @@ def schedule(job_id:int,value:Schedule,auth=Depends(operator)):
 
 @router.get("/publisher/jobs/{job_id}/approval")
 def approval(job_id:int,auth=Depends(operator)):
-    row=_query(auth,"SELECT id,account_id,kind,media_sha256,caption,scheduled_at FROM publishing_jobs WHERE account_id=%s AND id=%s AND state='scheduled' AND approved_at IS NULL",(job_id,),one=True)
+    row=_query(auth,"SELECT id,account_id,kind,media_sha256,caption,scheduled_at,schedule_revision FROM publishing_jobs WHERE account_id=%s AND id=%s AND state='scheduled' AND approved_at IS NULL",(job_id,),one=True)
     if not row:
         raise HTTPException(404,"No pending approval")
     return {"id":job_id,"scheduled_at":row["scheduled_at"],"approval_digest":exact_job(row)}
+
+
+class Reschedule(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    scheduled_at:datetime
+
+
+@router.post("/publisher/jobs/{job_id}/reschedule")
+def reschedule(job_id:int,value:Reschedule,auth=Depends(operator)):
+    stamp=value.scheduled_at
+    if stamp.utcoffset() is None or not now()<stamp<=now()+timedelta(days=30):
+        raise HTTPException(422,"Select a future time with timezone, within 30 days")
+    repo,account=auth
+    with repo.connect() as db:
+        previous=db.execute("""SELECT scheduled_at FROM publishing_jobs
+            WHERE id=%s AND account_id=%s AND state='scheduled' AND approved_at IS NULL
+            AND requests=0 AND claim_until IS NULL AND container_id IS NULL AND published_id IS NULL
+            AND NOT EXISTS (SELECT 1 FROM publishing_requests WHERE job_id=%s)
+            FOR UPDATE""",(job_id,account,job_id)).fetchone()
+        if not previous or previous["scheduled_at"]==stamp:
+            raise HTTPException(409,"Only an unapproved, unattempted job can move to a different time")
+        row=db.execute("""UPDATE publishing_jobs SET scheduled_at=%s,approval_digest=NULL,expires_at=NULL,
+            controls_revision=NULL,next_check_at=NULL,schedule_revision=schedule_revision+1,updated_at=clock_timestamp()
+            WHERE id=%s AND %s>clock_timestamp()
+            RETURNING account_id,kind,media_sha256,caption,scheduled_at,schedule_revision""",(stamp,job_id,stamp)).fetchone()
+        if not row:
+            raise HTTPException(422,"Select a future time")
+        db.execute("""INSERT INTO publishing_schedule_audit (job_id,previous_time,new_time,actor)
+            VALUES (%s,%s,%s,'dashboard_operator')""",(job_id,previous["scheduled_at"],row["scheduled_at"]))
+        return {"id":job_id,"scheduled_at":row["scheduled_at"],"approval_digest":exact_job(row)}
 
 
 @router.post("/publisher/jobs/{job_id}/cancel")

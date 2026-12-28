@@ -100,6 +100,8 @@ def validate_media(kind, data, caption):
 def exact_job(job):
     content=[job[key] for key in ("account_id","kind","media_sha256","caption")]
     content.append(job["scheduled_at"].astimezone(UTC).isoformat())
+    if job.get("schedule_revision"):
+        content.append(job["schedule_revision"])
     return hashlib.sha256(json.dumps(content,ensure_ascii=False).encode()).hexdigest()
 
 

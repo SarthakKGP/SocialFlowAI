@@ -61,6 +61,8 @@ cloudflared tunnel --url http://127.0.0.1:8011
 
 ## API contract
 
+To move an unapproved scheduled job that has never made a provider request, use **Reschedule** in Scheduled Content. Review the existing media and choose a new future local time. **Save new time** retains the job and creates a new fingerprint. Obtain fresh explicit approval for that time. The previous fingerprint cannot authorize the new schedule.
+
 | Endpoint | Contract |
 | --- | --- |
 | `GET /api/dashboard/manual-status` | Process-level browser send availability. |
@@ -69,6 +71,7 @@ cloudflared tunnel --url http://127.0.0.1:8011
 | `POST /api/publisher/jobs` | Validate and store `kind`, `caption` and base64 `media`. |
 | `GET /api/publisher/jobs/{id}/media` | Protected stored media preview. |
 | `POST /api/publisher/jobs/{id}/schedule` | ISO 8601 `scheduled_at` with an offset, or `null` to request immediate publishing. |
+| `POST /api/publisher/jobs/{id}/reschedule` | A different future ISO 8601 `scheduled_at` for an unapproved, unattempted scheduled job. Returns a new fingerprint and records the schedule change. |
 | `GET /api/publisher/jobs/{id}/approval` | Exact approval digest for a scheduled unapproved job. |
 | `POST /api/publisher/jobs/{id}/cancel` | Cancel an outstanding job between provider operations. |
 | `GET or HEAD /media/{job}/{expiry}/{signature}` | Separate media-only server, unavailable outside an approved processing job. |

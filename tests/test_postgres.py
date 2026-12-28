@@ -226,6 +226,43 @@ def _publishing_job(repo,kind="image",mime="image/jpeg"):
     return row["id"],exact_job(row)
 
 
+def test_reschedule_keeps_asset_and_job_replaces_fingerprint_and_audits(repo,dashboard_client):
+    from backend.publishing import approve_job
+
+    job,old_digest=_publishing_job(repo)
+    attempted,_=_publishing_job(repo)
+    connect,login,origin=dashboard_client
+    with repo.connect() as db:
+        before=db.execute("select media,caption,scheduled_at from publishing_jobs where id=%s",(job,)).fetchone()
+        db.execute("insert into publishing_requests(job_id,sequence,stage) values (%s,1,'creating')",(attempted,))
+    future=datetime.now(UTC)+timedelta(hours=1)
+    path=f"/api/publisher/jobs/{job}/reschedule"
+
+    async def verify():
+        async with connect() as client:
+            payload={"scheduled_at":future.isoformat()}
+            assert (await client.post(path,headers=origin,json=payload)).status_code==401
+            assert (await login(client)).status_code==204
+            assert (await client.post(path,headers=origin,json={"scheduled_at":before["scheduled_at"].isoformat()})).status_code==422
+            denied=await client.post(f"/api/publisher/jobs/{attempted}/reschedule",headers=origin,json=payload)
+            assert denied.status_code==409
+            response=await client.post(path,headers=origin,json=payload)
+            assert response.status_code==200
+            result=response.json()
+            assert result["id"]==job and result["approval_digest"]!=old_digest
+            assert not approve_job(repo,BUSINESS,job,old_digest)
+            assert approve_job(repo,BUSINESS,job,result["approval_digest"])
+            assert (await client.post(path,headers=origin,json={"scheduled_at":(future+timedelta(hours=1)).isoformat()})).status_code==409
+
+    asyncio.run(verify())
+    with repo.connect() as db:
+        after=db.execute("select media,caption,scheduled_at from publishing_jobs where id=%s",(job,)).fetchone()
+        audit=db.execute("select job_id,previous_time,new_time,actor from publishing_schedule_audit").fetchall()
+        assert db.execute("select count(*) as n from publishing_jobs").fetchone()["n"]==2
+    assert after=={**before,"scheduled_at":future}
+    assert audit==[{"job_id":job,"previous_time":before["scheduled_at"],"new_time":future,"actor":"dashboard_operator"}]
+
+
 @pytest.mark.parametrize("kind,mime,media_type,url_field",[("image","image/jpeg",None,"image_url"),("reel","video/mp4","REELS","video_url"),("story","image/jpeg","STORIES","image_url")])
 def test_publisher_persists_claims_and_publishes_once(repo,kind,mime,media_type,url_field):
     from backend.publishing import approve_job,cycle
