@@ -7,7 +7,11 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:demo": "vite build --mode demo",
+    "check:demo-bundle": "node scripts/check-demo-bundle.mjs",
+    "preview:demo": "vite preview --mode demo --host 127.0.0.1",
+    "test:demo": "vitest run --mode demo src/demo/demo.test.tsx"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.90.0",

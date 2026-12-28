@@ -89,7 +89,7 @@ function CampaignEditor({ campaign }: { campaign: Campaign }) {
       </div>
     </form>
     {campaign.state==='active' && <div className="overview-grid mt-5">
-      <form className="stack" onSubmit={e=>{e.preventDefault();submit.mutate('event')}}><label>Local event ID<input type="number" min={1} required value={event} onChange={e=>setEvent(e.target.value)}/></label><button className="button secondary" disabled={submit.isPending}>Attribute event</button></form>
+      <form className="stack" onSubmit={e=>{e.preventDefault();submit.mutate('event')}}><label>{__PUBLIC_DEMO__ ? 'Fictional comment event (101–103)' : 'Local event ID'}<input type="number" min={1} required value={event} onChange={e=>setEvent(e.target.value)}/></label><button className="button secondary" disabled={submit.isPending}>Attribute event</button></form>
       <form className="stack" onSubmit={e=>{e.preventDefault();submit.mutate('conversation')}}><label>Local conversation ID<input type="number" min={1} required value={conversation} onChange={e=>setConversation(e.target.value)}/></label><button className="button secondary" disabled={submit.isPending}>Link conversation</button></form>
     </div>}
     {notice&&<p className="mt-4" role="status">{notice}</p>}{submit.error&&<Failure error={submit.error} />}

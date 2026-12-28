@@ -2,6 +2,8 @@
 
 SocialFlow AI is a local operator dashboard for Instagram engagement, publishing, and lead management. It connects an authorized Instagram professional account through Meta's official Unified Login API and keeps approvals, conversation history, and delivery records in PostgreSQL.
 
+The separate [public demo build](DEPLOYMENT.md) runs in the browser with fictional records and simulated Instagram and Gemini activity.
+
 ## Features
 
 - Signed Instagram webhook ingestion, durable deduplication, keyword rules, public comment replies, and private DMs.

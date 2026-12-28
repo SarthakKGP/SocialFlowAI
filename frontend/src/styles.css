@@ -186,3 +186,16 @@ dialog blockquote { padding: 9px 0 9px 11px; border-left: 3px solid #8b6ce0; mar
   .filters { flex-wrap: wrap; }
 }
 @media(prefers-reduced-motion: reduce) { *,*::before,*::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+.demo-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .65rem 1rem;
+  padding: .7rem clamp(1rem, 3vw, 2rem);
+  background: #302155;
+  color: #f4edff;
+}
+.demo-banner > div { display: flex; flex-wrap: wrap; gap: .3rem .8rem; }
+.demo-banner span { font-size: .875rem; }

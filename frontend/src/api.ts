@@ -3,6 +3,7 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, method = 'GET', payload?: object): Promise<T> {
+  if (__PUBLIC_DEMO__) return (await import('./demo/api')).demoApi<T>(path, method, payload)
   let response: Response
   try {
     response = await fetch('/api' + path, {

@@ -31,3 +31,5 @@ node_modules/
 /model-cache/
 /.cache/
 /.vscode/
+/frontend/dist-demo/
+/frontend/.wrangler/

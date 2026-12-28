@@ -75,17 +75,17 @@ function Documents({id}:{id:number}){
   const deletion=useMutation({mutationFn:(doc:number)=>api(url+'/'+doc,'DELETE'),onSuccess:()=>{setRemove(null);refresh()}})
   return <div className="overview-grid mt-5">
     <Panel title="Knowledge documents">
-      <form className="stack" onSubmit={e=>{e.preventDefault();upload.mutate()}}>
+      {__PUBLIC_DEMO__ ? <p className="muted">Browse the built-in fictional documents. File uploads are disabled in this demo.</p> : <form className="stack" onSubmit={e=>{e.preventDefault();upload.mutate()}}>
         <label>{replace?'Replacement for '+replace.filename:'Upload PDF, TXT, Markdown or CSV'}<input key={String(replace?.id??0)+String(upload.isSuccess)} type="file" accept=".pdf,.txt,.md,.csv" onChange={e=>setFile(e.target.files?.[0]??null)}/></label>
         <div className="actions"><button className="button primary" disabled={!file||upload.isPending}>{upload.isPending?'Indexing…':replace?'Replace document':'Index document'}</button>{replace&&<button type="button" className="button secondary" onClick={()=>{setReplace(null);setFile(null)}}>Cancel replacement</button>}</div>
         {upload.error&&<Failure error={upload.error}/>}
         {upload.isSuccess&&<p role="status" className="muted">{upload.data.duplicate?'This content is already indexed.':'Document indexed.'}</p>}
-      </form>
+      </form>}
       <label className="block mt-4">Search documents<input maxLength={120} value={q} onChange={e=>setQ(e.target.value)}/></label>
       {list.isPending&&<Loading/>}{list.error&&<Failure error={list.error} retry={list.refetch}/>}
-      {list.data?.length===0&&<Empty title="No matching documents" detail="Upload a file or adjust the search."/>}
+      {list.data?.length===0&&<Empty title="No matching documents" detail={__PUBLIC_DEMO__ ? 'Try a different search or choose the sample profile.' : 'Upload a file or adjust the search.'}/>}
       <ul className="activity-list">{list.data?.map(doc=><li key={doc.id}><span className="small-icon">KB</span><div><strong>{doc.filename}</strong><p>{doc.chunks} chunks · {when(doc.indexed_at)}</p><div className="actions mt-2">
-        <button className="text-link" onClick={()=>{setOffset(0);setPreviewId(doc.id)}}>Preview</button><button className="text-link" onClick={()=>{setFile(null);upload.reset();setReplace(doc)}}>Replace</button><button className="text-link" onClick={()=>{deletion.reset();setRemove(doc)}}>Delete</button>
+        <button className="text-link" onClick={()=>{setOffset(0);setPreviewId(doc.id)}}>Preview</button>{!__PUBLIC_DEMO__ && <><button className="text-link" onClick={()=>{setFile(null);upload.reset();setReplace(doc)}}>Replace</button><button className="text-link" onClick={()=>{deletion.reset();setRemove(doc)}}>Delete</button></>}
       </div></div><Badge tone="green">{doc.embedded?'Vector indexed':'Lexical indexed'}</Badge></li>)}</ul>
     </Panel>
     <Playground id={id}/>

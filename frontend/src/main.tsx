@@ -39,7 +39,7 @@ function SignIn({ ready }: { ready: () => void }) {
   </div></main>
 }
 
-function Workspace() {
+function Workspace({ resetDemo }: { resetDemo?: () => void }) {
   const qc = useQueryClient()
   const location = useLocation()
   const section = sections.find(item => item.url === location.pathname)
@@ -61,9 +61,10 @@ function Workspace() {
     <aside className={'sidebar ' + (menu ? 'mobile-open' : '')} aria-label="Workspace">
       <div className="sidebar-header"><Brand /><button type="button" className="icon-button collapse" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}><ChevronLeft size={17} /></button></div>
       <nav aria-label="Main navigation">{sections.map(({ url, label, icon: Icon }) => <NavLink key={url} end to={url} title={label} aria-label={label} onClick={() => setMenu(false)} className={({ isActive }) => 'nav-link ' + (isActive ? 'current' : '')}><Icon size={19} strokeWidth={1.8} /><span>{label}</span></NavLink>)}</nav>
-      <div className="sidebar-bottom"><div className="operator-label"><span className="operator-avatar">O</span><div><strong>Local operator</strong><small>Dashboard session</small></div></div><button className="icon-button" aria-label="Sign out" title="Sign out" onClick={() => logout.mutate()} disabled={logout.isPending}><LogOut size={18} /></button></div>
+      <div className="sidebar-bottom"><div className="operator-label"><span className="operator-avatar">O</span><div><strong>Local operator</strong><small>Dashboard session</small></div></div>{!__PUBLIC_DEMO__ && <button className="icon-button" aria-label="Sign out" title="Sign out" onClick={() => logout.mutate()} disabled={logout.isPending}><LogOut size={18} /></button>}</div>
     </aside>
-    <div className="workspace"><div className="topbar"><div className="breadcrumb"><button aria-expanded={menu} className="icon-button menu-toggle" aria-label="Toggle navigation" onClick={() => setMenu(!menu)}><Menu size={21} /></button><span>Workspace</span><ChevronLeft size={14} className="crumb-arrow" /><strong>{section?.label ?? 'Overview'}</strong></div><Badge tone={system.isSuccess ? 'green' : 'neutral'}><Radio size={13} /> {system.isSuccess ? 'Local backend online' : system.isPending ? 'Checking connection' : 'Backend unavailable'}</Badge></div>
+    <div className="workspace"><div className="topbar"><div className="breadcrumb"><button aria-expanded={menu} className="icon-button menu-toggle" aria-label="Toggle navigation" onClick={() => setMenu(!menu)}><Menu size={21} /></button><span>Workspace</span><ChevronLeft size={14} className="crumb-arrow" /><strong>{section?.label ?? 'Overview'}</strong></div><Badge tone={system.isSuccess ? 'green' : 'neutral'}><Radio size={13} /> {system.isSuccess ? (__PUBLIC_DEMO__ ? 'Browser simulation' : 'Local backend online') : system.isPending ? 'Checking connection' : (__PUBLIC_DEMO__ ? 'Demo unavailable' : 'Backend unavailable')}</Badge></div>
+      {__PUBLIC_DEMO__ && <div className="demo-banner"><div><strong>Demo Mode</strong><span>Fictional data. Instagram and Gemini activity is simulated.</span></div><button className="button secondary" onClick={resetDemo}>Reset demo data</button></div>}
       <main className="content" id="main-content" tabIndex={-1}>
         {logout.error && <Failure error={logout.error} />}
         <Routes><Route index element={<Overview />} /><Route path="inbox" element={<InboxPage notify={setNotice} />} /><Route path="leads" element={<LeadsPage />} /><Route path="automation" element={<AutomationPage notify={setNotice} />} /><Route path="publisher" element={<PublisherPage />} /><Route path="campaigns" element={<CampaignBuilder />} /><Route path="campaign-analytics" element={<CampaignAnalytics />} /><Route path="knowledge" element={<KnowledgeHub />} /><Route path="settings" element={<SettingsPage logout={() => logout.mutate()} />} /><Route path="*" element={<Navigate to="/" replace />} /></Routes>
@@ -71,6 +72,18 @@ function Workspace() {
     </div>
     {notice && <div className="toast" role="status"><CircleHelp size={18} />{notice}</div>}
   </div>
+}
+
+function DemoApp() {
+  const qc = useQueryClient()
+  const [version, setVersion] = useState(0)
+  const resetDemo = async () => {
+    await api('/demo/reset', 'POST')
+    await qc.cancelQueries()
+    qc.clear()
+    setVersion(value => value + 1)
+  }
+  return <Workspace key={version} resetDemo={resetDemo} />
 }
 
 function App() {
@@ -91,4 +104,4 @@ function App() {
 }
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 10000 } } })
-createRoot(document.getElementById('root')!).render(<StrictMode><QueryClientProvider client={client}><BrowserRouter><App /></BrowserRouter></QueryClientProvider></StrictMode>)
+createRoot(document.getElementById('root')!).render(<StrictMode><QueryClientProvider client={client}><BrowserRouter>{__PUBLIC_DEMO__ ? <DemoApp /> : <App />}</BrowserRouter></QueryClientProvider></StrictMode>)

@@ -58,3 +58,9 @@ Growth Studio uses account-scoped campaign revisions, explicit event and convers
 4. **Reporting.** Audit events and committed outcomes supply date-scoped counts and inbox statuses. Logs record structured event names and code categories. Business data remains in access-controlled tables with a retention and deletion policy.
 
 Concurrent workers use unique keys and durable state transitions. External calls can fail after Meta accepts them, so an ambiguous attempt requires reconciliation or operator review before another attempt. The automation switch prevents newly dispatched automated work after its persisted change takes effect. An already in-flight request may finish and must be recorded.
+
+## Public demo boundary
+
+Vite selects the demo adapter at build time and writes the public artifact to a separate directory. All demo mutations and retrieval run against fictional records in browser memory. Cloudflare serves only that artifact and falls back to the React entry point for direct navigation. The deployment CSP blocks browser API connections and native form submission. The normal build continues to use the authenticated loopback operator API.
+
+[Demo build and deployment](DEPLOYMENT.md)
