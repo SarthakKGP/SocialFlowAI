@@ -1,82 +1,126 @@
 # SocialFlow AI
 
-SocialFlow AI is an internship project for Instagram comment automation, customer engagement, and publishing through Meta's official APIs. The backend provides a health route, a read-only Unified Login diagnostic, signed webhook intake and a PostgreSQL-backed keyword worker. The roadmap and acceptance criteria are in [SPEC.md](SPEC.md).
+SocialFlow AI is a local operator dashboard for Instagram engagement, publishing, and lead management. It connects an authorized Instagram professional account through Meta's official Unified Login API and keeps approvals, conversation history, and delivery records in PostgreSQL.
+
+## Features
+
+- Signed Instagram webhook ingestion, durable deduplication, keyword rules, public comment replies, and private DMs.
+- Smart Inbox with conversation history, draft review, manual delivery, pause, and human takeover.
+- Gemini conversation drafts with multi-turn memory, structured output, consent-gated lead extraction, and shared request quotas.
+- Separately approved autonomous windows with strict account, customer, media, freshness, and budget limits.
+- JPEG image, Reel, and Story publishing with previews, approval fingerprints, persistent scheduling, rescheduling, and an attempt ledger.
+- Campaign Builder with mock generation, editable plans, disabled rule drafts, and publisher prefills.
+- Lead Intelligence with evidence-based priorities, filters, audited status changes, and CSV export.
+- Campaign Analytics with explicit attribution, distinct-participant conversion counts, and CSV export.
+- Knowledge Hub with scoped business profiles, PDF/TXT/Markdown/CSV indexing, offline MiniLM retrieval, labelled lexical fallback, and source provenance.
+
+## Technology stack
+
+| Layer | Technology |
+| --- | --- |
+| Dashboard | React, TypeScript, Vite, Tailwind CSS, TanStack Query, React Router, Lucide, Recharts |
+| Application | Python, FastAPI, Uvicorn, Pydantic, psycopg |
+| Storage | PostgreSQL with additive SQL migrations |
+| Integrations | Meta Graph API v27.0, Google Gemini, optional Cloudflare Quick Tunnels |
+| Local media and retrieval | FFmpeg/ffprobe, pypdf, optional FastEmbed/ONNX MiniLM |
+| Tests | pytest, Vitest, Testing Library, Chrome smoke checks |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    IG[Instagram] -->|Signed events| WH[Webhook-only origin]
+    WH --> DB[(PostgreSQL)]
+    UI[Loopback dashboard] --> API[Protected operator API]
+    API --> DB
+    IW[Ingestion worker] --> DB
+    AI[Scoped conversation worker] --> DB
+    AI <-->|Approved inference| GEM[Gemini]
+    DOC[Local MiniLM and lexical retrieval] <--> DB
+    AI --> DOC
+    PW[Approved publisher worker] --> DB
+    PW -->|Approved publish| META[Meta Graph API]
+    DB --> MEDIA[Separate media-only origin]
+    MEDIA -->|Temporary approved asset| META
+```
+
+The operator dashboard and the public webhook and media origins run separately. Workers reserve attempts before outbound writes. Ambiguous writes are recorded for reconciliation. See [architecture](ARCHITECTURE.md) and [traceability](TRACEABILITY.md).
+
+## Screenshots
+
+The Campaign Builder screenshot uses mocked dashboard data. See the [demo script](DEMO_SCRIPT.md) for a walkthrough.
+
+![SocialFlow AI dashboard showing the Campaign Builder and workspace navigation](docs/screenshots/campaign-builder.png)
 
 ## Start locally on Windows
 
-From the repository root in PowerShell, create the virtual environment if it does not exist and install the dependencies.
+Prerequisites are **Python 3.15**, **Node.js 22.12+**, and a supported PostgreSQL server reachable locally. PostgreSQL 18 was used for verification. FFmpeg and ffprobe are optional for video uploads. Cloudflare and provider credentials are needed only for separately approved live tests. Add the PostgreSQL client tools to PATH before running the database commands.
+
+Install PostgreSQL using a trusted distribution and start its service. In a local PostgreSQL administration shell, create a development role and two empty databases. Set a local password privately.
 
 ```powershell
-python -m venv .venv
+createuser -h 127.0.0.1 -U postgres -P socialflow_dev
+createdb -h 127.0.0.1 -U postgres -O socialflow_dev socialflow
+createdb -h 127.0.0.1 -U postgres -O socialflow_dev socialflow_test
+```
+
+From a fresh checkout, run:
+
+```powershell
+py -3.15 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-access-log
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-The verified interpreter is Python 3.15.2. In a second terminal, run the health probe and tests.
+Edit the ignored `.env` before initializing the application. For a local demonstration, use a synthetic numeric account ID such as `100`. Keep remote provider credentials unset.
 
-```powershell
-Invoke-RestMethod http://127.0.0.1:8000/api/health
-.\.venv\Scripts\python.exe -m pytest -q
-```
+| Variable | Local value or placeholder |
+| --- | --- |
+| `DATABASE_URL` | `<local PostgreSQL connection string for socialflow>` |
+| `INSTAGRAM_ACCOUNT_ID` | `100` for local demonstration, authorized asset ID for live verification |
+| `CONVERSATION_AI_PROVIDER` | `off` by default, `mock` for local conversation verification |
+| `META_APP_SECRET`, `META_WEBHOOK_VERIFY_TOKEN`, `INSTAGRAM_ACCESS_TOKEN` | Private credentials for authorized live ingress and Graph tests |
+| `INSTAGRAM_TEST_CUSTOMER_ID`, `GEMINI_API_KEY` | Private values for explicitly approved scoped tests |
+| `PUBLISH_MEDIA_ORIGIN`, `PUBLISH_MEDIA_SECRET` | Private configuration for the isolated temporary media origin |
 
-The health endpoint returns HTTP 200 with `{"status":"ok"}`. It checks process liveness and runs without Meta credentials.
-
-## Phase 1 webhook and worker setup
-
-Phase 1 is complete for the authorized Instagram test account. A signed real comment reached the PostgreSQL inbox, and separately approved public and private replies both succeeded. The owner confirmed DM receipt. The completed test restored automation off and dry-run on. Development-mode access and exact token grants remain separate from the verified test capability.
-
-Follow the [Phase 1 runbook](PHASE1_RUNBOOK.md) to initialize PostgreSQL, start the webhook-only server, and configure a tunnel and Meta callback when approved. Automation starts off, dry-run starts on, and the sample rule starts disabled. The worker records outcomes in PostgreSQL. A live send requires explicit approval for the specific stored test event and action.
-
-## Phase 2 conversation and lead workflow
-
-Phase 2 core functionality is complete for the authorized development-mode test account. Signed Instagram DMs produced persistent conversation history and schema-validated Gemini drafts. An approved reply for local event `9` returned Meta HTTP 200, and the owner confirmed receipt. Event `12` recorded explicit consent. Event `13` created one PostgreSQL lead, and the protected operator lead endpoints returned HTTP 200 with authorization and HTTP 401 without it.
-
-The live lead test missed the learning goal. Consent requires an exact standalone phrase, and its evidence is stored in PostgreSQL without a corresponding field in the lead response. Some drafts still escalate unnecessarily. Unrestricted autonomous dispatch and delivery to non-tester accounts remain unverified. See the [Phase 2 runbook](PHASE2_RUNBOOK.md) and [acceptance traceability](TRACEABILITY.md) for scope and operating controls.
-
-## Phase 3 operator dashboard
-
-The local dashboard provides an overview, smart inbox, lead management, automation studio, settings and a Phase 4 publishing foundation. It uses the existing PostgreSQL records. Draft reviews are stored locally and live delivery remains subject to the separately approved Phase 2 procedure.
-
-Install Node.js 22.12 or newer, start PostgreSQL, and run these commands from the repository root. The first command applies additive migrations. The second installs the locked frontend dependencies, builds the bundle and starts a separate dashboard process.
+Then apply migrations and start the dashboard:
 
 ```powershell
 .\.venv\Scripts\python.exe -m scripts.phase1 init
 .\scripts\Start-Dashboard.ps1
 ```
 
-Open `http://127.0.0.1:8010`. Copy `DASHBOARD_PASSWORD` directly from the ignored `.env.dashboard` file into the sign-in form. Use `-SkipBuild` when the frontend is already built. The dashboard needs its own terminal and the existing PostgreSQL service. Keep the ingestion worker, dedicated webhook server and Cloudflare tunnel running in their own terminals for new incoming events. The dashboard reads PostgreSQL directly through its own FastAPI process, so the existing main backend does not require a restart.
+Open `http://127.0.0.1:8010`. Copy the generated `DASHBOARD_PASSWORD` from the ignored `.env.dashboard` into the login form. Use `-SkipBuild` on later starts when assets are already built. The launcher also recognizes a workspace-local FFmpeg installation under `.venv\ffmpeg-tools`.
 
-Use the exact loopback URL if the server rejects the origin. If port 8010 is occupied, stop only the previous dashboard instance. For missing review tables, run the migration command above. For stale assets, restart the dashboard without `-SkipBuild`. For a PowerShell policy that blocks local scripts, run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-Dashboard.ps1` from the project directory. This applies to the launch process only.
+To try the app offline, generate a mock campaign and upload the fictional [Knowledge Hub samples](examples/knowledge_hub). Original [publishing demo assets](examples/demo_media) are available for local draft validation. For optional semantic retrieval, follow the [Knowledge Hub setup](KNOWLEDGE_RUNBOOK.md). For webhook and worker terminals, see the [Phase 1 runbook](PHASE1_RUNBOOK.md). The [Phase 4](PHASE4_RUNBOOK.md) and [Phase 6](PHASE6_RUNBOOK.md) runbooks describe provider-specific approvals.
 
-See the [Phase 3 plan](PHASE3_PLAN.md) for the dashboard foundation.
+## Automated verification
 
-## Phase 4 controlled dispatch and publishing
-
-Smart Inbox supports operator-reviewed manual delivery for the designated test customer. A separate, opt-in worker supports bounded comment replies and message inference for explicitly approved testers. Content Publisher validates and stores uploads, prepares publishing approvals, and tracks scheduled jobs and delivery outcomes. The existing PowerShell launch commands apply the additive migration and build the dashboard. See the [Phase 4 runbook](PHASE4_RUNBOOK.md) for launch, account and media checks, and approval gates for every live test. Phase 4 provider operations are covered locally with mocks. Live Phase 4 delivery and publishing remain unverified.
-
-## Phase 6 AI Growth Studio
-
-The local **AI Growth Studio** adds editable campaigns, consent-scoped lead priorities and campaign funnel analytics. Follow the [Phase 6 runbook](PHASE6_RUNBOOK.md) for an offline mock demonstration and the separately approved one-shot Gemini procedure.
-
-**Knowledge Hub** adds account-scoped business profiles, document indexing and a local retrieval playground. See the [Knowledge Hub runbook](KNOWLEDGE_RUNBOOK.md) for setup, indexing modes and the separately approved grounded inference procedure.
-
-## Verify Meta connectivity
-
-Use your existing `.env`. On a new checkout, copy [.env.example](.env.example) to `.env` and populate it locally. The diagnostic reads the project-root file and gives process environment variables precedence.
+Use a separate local PostgreSQL test database. Give the test role permission to create schemas there. The suite creates disposable schemas and mocks external providers.
 
 ```powershell
-$env:INSTAGRAM_EXPECTED_USERNAME = '<your-authorized-test-account-username>'
-.\.venv\Scripts\python.exe -m scripts.check_meta
+$env:TEST_DATABASE_URL = '<local PostgreSQL connection string for socialflow_test>'
+$env:CONVERSATION_AI_PROVIDER = 'mock'
+.\.venv\Scripts\python.exe -m pytest -q
+
+Push-Location frontend
+npm.cmd ci
+npm.cmd run typecheck
+npm.cmd run lint
+npm.cmd test
+npm.cmd run build
+Pop-Location
 ```
 
-Use the Instagram professional account's numeric ID and its Unified Login token. Enter the expected handle independently from the account's Instagram profile. The diagnostic checks the first page of assigned accounts, compares the ID and handle, and samples up to one media record. An empty list confirms access to the edge and leaves record-level metadata untested. To verify record fields later, use an authorized test account that already has a post or Reel.
+The complete suite passed **159 backend tests and 13 frontend tests**. TypeScript, lint, and the production build also passed.
 
-Scope inspection is optional. Meta's [Access Token Debugger](https://developers.facebook.com/tools/debug/accesstoken/) can show the grants when accessible to your developer account. For programmatic inspection, set `META_DEBUGGER_ACCESS_TOKEN` locally to a same-app app access token or developer user token. The endpoint requires the inspected token in its query string. The diagnostic suppresses HTTP wire logs and never outputs request URLs or raw provider responses. Scope membership is distinct from account-level authorization and endpoint access.
+## Live verification
 
-Exit code `0` means the account ID and username matched and the media edge was readable. Permission inspection can still be unavailable. Code `1` means a read or identity check failed or the expected username was missing. Code `2` indicates invalid or missing configuration.
+Controlled tests on the authorized development-mode account confirmed signed ingress, keyword public and private replies, multi-turn Gemini replies, consented lead persistence, Smart Inbox manual delivery, and scoped autonomous delivery. Meta returned HTTP 200 for the verified manual and autonomous DMs. A JPEG post, a Reel, and a scheduled Story reached the persisted `published` state with HTTP 200. The Story worker started before the scheduled time and made its first provider request after the job became due. [Verification notes](ENGINEERING_LOG.md)
 
-- Meta code `190` or `102`: check expiration, revocation, and token type in Meta's debugger. Generate a replacement via the Unified Login configuration if needed.
-- A missing account or a permission error: check the tester invitation, professional account, business portfolio, and asset and scope grants.
-- A timeout or transport failure: check DNS, HTTPS, and TLS trust for `graph.facebook.com`. The diagnostic uses direct HTTPS with certificate verification.
+## Known limitations
 
-See [PROGRESS.md](PROGRESS.md) for observed results and [ENGINEERING_LOG.md](ENGINEERING_LOG.md) for source references and verification evidence.
+- Live evidence applies to one authorized test account. Non-tester production access and unrestricted autonomous dispatch remain unverified. The exact token grants were unavailable through the local debugger credential.
+- Publishing depends on machine, worker, and tunnel availability. Media access is temporary and separately approved.
+- Lead scoring is heuristic. Live extraction missed a supplied learning goal, and consent currently requires the exact standalone phrase.
+- Campaign Gemini generation and Knowledge Hub grounded Gemini inference still await separate live verification. Scanned PDFs need OCR before upload. Lexical retrieval is available when the optional local encoder is unavailable.

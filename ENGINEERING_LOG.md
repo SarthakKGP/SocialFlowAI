@@ -95,7 +95,7 @@ The readiness check made only GET requests. The documented account subscription 
 
 ### Real comment verification on December 26, 2026
 
-- The owner reported request `fe4cc62fe98e41fb965cd2f761aa9ef3` with a valid signature, one comment classified for the authorized account, one candidate, one committed insert, and zero duplicates.
+- The owner reported a valid signature, one comment classified for the authorized account, one candidate, one committed insert, and zero duplicates.
 - A read-only PostgreSQL inspection found exactly one stored comment for the configured account, local event `1`. It was received at 11:37:13 IST and processed at 11:37:14 IST. The webhook request ID is logged at ingress and is absent from the database event row. The single row matches the reported delivery by account, event type, timing, and insert count.
 - The production keyword matcher confirmed both `PYTHON` and the configured keyword list matched the stored text. The audit recorded `global_disabled` with no selected rule, which is the result of the global check before keyword rule evaluation. No comment was pending, and the outbound-attempt table had zero rows.
 - Rule `Python course` is disabled, has keyword `PYTHON`, and has no media restriction. Its public reply is “Thanks for your interest! Check your DM.” Its private reply is “Hey! Thanks for your interest in our Python course. Reply to this message to learn more.”
@@ -156,6 +156,22 @@ The worker marks processed events and selects only pending rows. It cannot send 
 - Applied migration 005 on the local application database. Before-and-after snapshots matched across the original tables. Gemini stayed off, automation stayed disabled, dry-run stayed enabled, and no live approval or outbound attempt was created. Staged files and production bundles passed the sensitive-value scan. No Meta or Gemini requests occurred. Phase 4 implementation has not started.
 
 ## Phase 4 controlled delivery and publishing
+
+- Release audit confirmed the JPEG, Reel and Story records are published with HTTP 200, a retained provider reference and one publish request each. The first request for each job was reserved at or after its scheduled time. The audit used a read-only database connection.
+
+- On December 28, the owner confirmed the authorized test account is an Instagram Business account. The account-type menu offered switches to Creator and Personal. This satisfies the documented Story account-type requirement for the controlled test. Meta's read-only account-type field did not establish this independently. Story job `3` missed its approval deadline and remained unapproved with zero publishing requests. [Meta Story account-type requirement](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-facebook-login#limitations)
+
+### DM-only autonomous verification on December 28, 2026
+
+- Window `5` processed signed inbound DM events `20` and `21` for the designated customer in conversation `1`. Both Gemini turns returned validated output and both autonomous delivery records show `sent`, with Meta HTTP 200 and a retained provider message reference. The owner confirmed receipt of both messages.
+- The second turn's context reconstructed from PostgreSQL includes the first inbound message and its sent reply. No individual delivery approval or manual attempt exists for either event. The autonomous event and conversation turn records provide the dispatch audit.
+- The window automatically disarmed at 10:21:43 IST after using both approved outbound attempts and both inference slots. Verification found no active approval, with automation disabled, dry-run enabled, and the default Gemini provider off. No provider calls were made during verification.
+
+### Smart Inbox manual delivery on December 27, 2026
+
+- Manual review `1` for inbound event `15` in conversation `1` was approved locally. One outbound attempt returned Meta HTTP 200 and was recorded as `sent` at 21:39:16 IST. PostgreSQL retained the provider message reference. The owner confirmed receipt. The protected history shows the inbound event as `received` and the manual reply as `sent` with HTTP 200.
+- Conversation audit record `1` records human takeover for the send. Record `2` records its release for the proposed autonomous demonstration. The manual gate is disabled, global automation is off, dry-run is on, Gemini is off, and the demo remains disarmed.
+- Readiness checks found the current Quick Tunnel connector ready and the public callback returning the expected HTTP 400 without a challenge. PostgreSQL had no pending ingestion, and the enabled keyword rule had both templates. Local Gemini reservations were zero in both rolling budget windows. No live demonstration ran during these checks.
 
 - Verified the Unified Login host, permissions, container creation and status contracts against the official Meta guide and v27.0 media reference. The URL-based flow uses a separate origin for short-lived access to the approved bytes. The actual account's grants, media hosting with Meta, and Story eligibility await authorized live verification. [Meta publishing guide](https://developers.facebook.com/documentation/instagram-platform/content-publishing) · [Meta media reference](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media)
 - Migration 006 added manual DM attempts, autonomous windows and event claims, publishing jobs and publishing request reservations. Before-and-after fingerprints matched for all pre-existing application records. No live approval, attempt or publishing job was created on the application database during implementation.

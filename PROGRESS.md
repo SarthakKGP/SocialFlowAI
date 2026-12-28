@@ -6,7 +6,7 @@
 | 1 | Complete for the authorized test account | Event 5 verified signed comment delivery, scoped processing, and one successful public reply and private DM. |
 | 2 | Core complete for the authorized test account | Signed DM ingestion, stored history, Gemini drafts, one controlled live DM, consent, lead persistence and protected operator APIs. Broader acceptance items remain open. |
 | 3 | Local implementation ready for review | Responsive dashboard, smart inbox, lead browsing and export, automation studio, system settings and local reply review. |
-| 4 | Local implementation ready for review | Controlled manual DM and autonomous demo, image/Reel/Story publishing contracts, and persistent scheduling. Live verification awaits explicit approval. |
+| 4 | Controlled live verification complete | Manual DM, autonomous messaging, JPEG, Reel and scheduled Story verified on the authorized test account. |
 | 5 | Planned | Activity, analytics, resilience and assignment demonstration. |
 | 6 | Local implementation ready for review | Campaign Builder, lead intelligence and explicit-attribution Campaign Analytics. |
 
@@ -32,9 +32,13 @@
 - The overview and settings read PostgreSQL and configuration through authenticated local APIs. The inbox shows ordered history, outgoing delivery status, AI drafts, pause and takeover. Leads can be searched, filtered, opened and exported. The automation studio saves rules as disabled and can pause automation globally.
 - Manual reply composition and approval are local review records. Live delivery still requires the Phase 2 CLI and separate owner approvals. Lead status editing, knowledge revision management, scoring, live connection polling, and unrestricted dispatch remain outside this implementation.
 - Migration 005 added a local reply review table. All existing conversations, leads, webhook events, outbound attempts and audit rows were preserved. Gemini is off, automation is disabled, dry-run is enabled, and live dispatch is disarmed.
-- [Launch instructions](README.md#phase-3-operator-dashboard) describe the local sign-in and startup. Phase 4 publishing and scheduling are represented by a labelled interface foundation. Implementation awaits review and separate approval.
+- [Launch instructions](README.md#start-locally-on-windows) cover local sign-in and startup.
 
 ## Phase 4 local implementation
+
+- DM-only autonomous window `5` passed live verification. Events `20` and `21` both produced validated Gemini replies and Meta HTTP 200 dispatches without individual approvals. The second turn included the first exchange in context. Both replies were confirmed received, and the window disarmed on budget exhaustion.
+
+- The first controlled manual DM from Smart Inbox succeeded for event `15` through review `1`. Meta returned HTTP 200, the operator history shows `sent`, and the owner confirmed receipt. Human takeover was released and audited before the proposed autonomous test. The demo remains disarmed and requires separate approval.
 
 - Smart Inbox can prepare and review an exact manual DM for the designated tester. The guarded sender stores one attempt and records its outcome in history. The demo worker separately gates fresh comment and DM events by authorized scope, budgets and expiry.
 - Content Publisher validates uploads, previews stored media, requests publishing approval, displays scheduled content and history, and supports cancellation. The worker persists container processing and ambiguous outcomes. The isolated temporary media origin exposes approved bytes only.

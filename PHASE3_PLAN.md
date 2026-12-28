@@ -11,6 +11,6 @@ Phase 2 already provides protected conversation and lead queries, history, pagin
 
 ## Review checkpoint
 
-All four local milestones are ready for review. The complete backend suite passed 124 tests, the frontend suite passed 8 tests, and lint, type checking, the production build and local Chrome smoke checks passed. See the [launch instructions](README.md#phase-3-operator-dashboard).
+All four local milestones are ready for review. The complete backend suite passed 124 tests, the frontend suite passed 8 tests, and lint, type checking, the production build and local Chrome smoke checks passed. See the [launch instructions](README.md#start-locally-on-windows).
 
 Pending product scope includes lead status editing and scoring, knowledge revision editing, live Meta health probes, and publishing and scheduling. The dashboard reports local integration evidence and exposes no browser control for enabling live dispatch. Rule names are fixed after creation so existing rule references stay stable. Lead information and CSV exports reflect active consent as enforced by the operator API.
